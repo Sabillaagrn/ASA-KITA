@@ -1,26 +1,50 @@
 # Progres Implementasi — ASA KITA Backend
 
-Status per 2026-12-14 18:10 WIB. Dokumen ini jujur: hanya mencatat yang benar-benar ada.
+Status per 2026-12-15 00:42 WIB, branch `feature/testing-seed`. Dokumen ini hanya mencatat yang benar-benar ada dan benar-benar dijalankan.
 
-## Sudah ditulis dan lolos `tsc --noEmit`
-- Fondasi: NestJS 11 (CJS), PostgreSQL 16, Kysely, migrasi SQL eksplisit (0001 skema lengkap Task 04, 0002 data referensi), envelope respons, error catalog, idempotency, rate limit, Helmet/CORS, request-id, logger JSON dengan redaksi PII, Swagger di /docs.
-- Auth & RBAC: registrasi + OTP, login, sesi opaque (Bearer/cookie + CSRF), step-up OTP Admin, reset sandi, ganti nomor, consent, penghapusan akun (tombstone + crypto-shredding).
-- Governance Admin: bootstrap 2 Admin, permintaan empat-mata, cabut izin, deklarasi konflik kepentingan.
-- Organisasi & CP (CP Utama/Operasional, undangan, izin, alih CP Utama), berkas (envelope encryption, strip EXIF, URL sementara + audit akses), profil Donatur.
-- Verifikasi Admin: antrean, panel subjek, checklist, keputusan (BR-19, BR-29), minta KTP, kalibrasi, tanda, penangguhan/pemulihan, duplikat, kunjungan lapangan.
-- Master data, pengajuan (kuota, kata terlarang, pratinjau, revisi, batal, displayStep §7.5).
-- Hibah (barang/makanan, alamat terenkripsi, PD-07 verifikasi ulang, tarik).
-- Matching: skor desimal half-up (score-v1), filter E1–E8, kandidat + snapshot, buat matching (kunci baris + indeks unik), persetujuan/penolakan Donatur, evaluasi bias, replay skor, konfigurasi berversi (empat-mata).
-- Pengiriman: Metode 1 (pernyataan Rp0 / penawaran + rincian biaya), Metode 2 (kurir, relawan Rp0), persetujuan ongkir CP, pemesanan (Admin / organisasi), revisi ongkir, dispatch dengan CK-SHP otomatis, batal/gagal dengan efek berantai, konfirmasi terima, status bayar (laporan SELISIH_ONGKIR), penyelesaian + pemenuhan.
+## Hasil quality gate (dijalankan nyata, 2026-12-15, Node 22.22.2, PostgreSQL 16 di Docker)
+| Langkah | Perintah | Hasil |
+|---|---|---|
+| Build | `npm run build` | exit 0 |
+| Lint | `npm run lint` | exit 0. Run pertama gagal: 28 error `no-useless-escape` di `scripts/generate-openapi.ts`. Sudah diperbaiki, lalu lint diulang dan lulus. |
+| Typecheck | `npm run typecheck` | exit 0 |
+| Migrasi | `npm run migration:latest` | exit 0. "Tidak ada migrasi baru" (0001 dan 0002 sudah terapan) |
+| Seed | `SEED_PASSWORD=… npm run seed` | exit 0. Data DUMMY: 6 kecamatan, 7 item katalog, 3 kurir, 4 kata terlarang. Akun yang sudah ada dilewati (idempoten). |
+| Test | `npm run test:all` | **9/9 suite, 138/138 test lulus, 0 gagal** (105 detik) |
+| OpenAPI | `npm run openapi:generate` + `npm run openapi:lint` | 114 path, 128 operasi (125 implemented, 3 partial). Redocly: valid, 1 warning (`no-ambiguous-paths`). Berkas hasil generate tidak berubah dari versi yang di-commit. |
+| Rahasia | `npm run secrets:check` | 169 berkas, tidak ada temuan |
 
-## Belum dikerjakan
-- Modul pendukung: notifikasi, tampilan audit-log + cek integritas via API, change-history, identitas Donatur, legal hold, laporan, banding, metrik publik, KPI Admin.
-- Worker pg-boss (tenggat matching/ongkir/makanan, outbox, penghapusan akun, retensi).
-- Seed dummy, konfigurasi Jest dan seluruh test. **Belum ada test yang dijalankan.**
-- Docker Compose, Dockerfile, CI, OpenAPI yaml + lint, mock server, check-secrets.
-- Dokumen: README, SKPL v0.3, docs/api/*, panduan integrasi FE, dll.
+### Rincian test
+| Project | Suite | Test |
+|---|---|---|
+| unit | scoring (KU-1..KU-8, §8.4), haversine-filters-rank (E1–E8), display-step (§7.5), audit-chain | 4 suite |
+| integration | audit-chain (PostgreSQL), jobs (job tenggat, retensi, outbox, audit, erase) | 2 suite |
+| e2e | auth-rbac, full-flow (Metode 2, 17 langkah), support-modules | 3 suite |
+| **Total** | 9 suite | 138 test |
 
-## Verifikasi yang benar-benar dijalankan
-- Migrasi 0001 dan 0002 berhasil di PostgreSQL 16 lokal.
-- Smoke test (fase fondasi): GET /api/v1/health → 200, GET /api/v1/me tanpa token → 401 dalam format error, /docs → 200.
-- `tsc --noEmit` lolos untuk seluruh kode saat ini.
+## Verifikasi lain yang dijalankan
+- Worker berjalan 70 detik terhadap DB dev. Ada 8 jadwal di `pgboss.schedule` (tz Asia/Jakarta). Selama jendela itu tidak terlihat eksekusi job terjadwal; eksekusi job diuji lewat `JobsService` di integration test.
+- `docker build` berhasil (exit 0). Smoke test container: migrasi berstatus terapan, `/api/v1/health` 200, `/api/v1/me` 401, proses berjalan sebagai user `node`.
+- `docker compose config` valid.
+- Mock server: 200 dengan contoh respons, `Prefer: code=409` menghasilkan 409, path tidak dikenal 404.
+- `secrets:check` menangkap kunci AWS palsu (uji positif, exit 1). Berkas uji sudah dihapus.
+
+## Sudah ada
+- Fondasi, auth/RBAC/sesi/CSRF/step-up, governance Admin, organisasi/CP, berkas, Donatur, verifikasi Admin, master data, pengajuan, hibah, matching, pengiriman.
+- Modul pendukung:
+  - notifikasi (outbox, in-app + WA mock);
+  - audit-log Admin, cek integritas (partial), change-history, identitas Donatur;
+  - legal hold, banding, laporan;
+  - dasbor publik (partial), KPI, pencarian ID.
+- Worker pg-boss: `match.expire`, `quote.expire`, `food.expire`, `invite.expire`, `account.erase`, `outbox.dispatch`, `retention.run`, `audit.verify`.
+- Seed DUMMY. Konfigurasi Jest unit/integration/e2e.
+- Dockerfile, docker-compose, CI (tanpa deploy), OpenAPI generate/lint, mock server, check-secrets.
+- Dokumentasi: README, CONTRIBUTING, CHANGELOG, docs/api/*, docs/development/*, docs/architecture/decisions.md, SKPL v0.3 (**DRAF, menunggu evaluasi PM**).
+
+## Belum ada
+Detail ada di `docs/api/frontend-api-status.md` dan `docs/architecture/decisions.md` KI-07.
+- Job: eskalasi rincian (FR-138), pengingat konfirmasi (FR-135), kedaluwarsa permintaan Admin, cek invarian, tinjauan legal hold, replay `erasure_ledger`.
+- CRUD Admin: kata terlarang, kecamatan, mitra pendukung, relawan.
+- Antrean eskalasi, Web Push, geocoding (FR-116), watermark pratinjau (FR-072), tren mingguan / S2.
+- WhatsApp nyata (PD-04), KMS (PD-05), backup otomatis, pemantauan.
+- Test otomatis untuk: Metode 1, revisi ongkir, konfigurasi berversi / replay skor / kalibrasi, alih CP Utama, reset sandi, ganti nomor, penangguhan/tanda/bias. Uji kinerja juga belum ada.
