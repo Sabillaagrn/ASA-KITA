@@ -6,7 +6,7 @@ import type { Actor } from '../../common/request-context';
 import { assertVersion } from '../../common/utils/guards';
 import { DatabaseService, Db, Tx } from '../../database/database.service';
 import { Clock } from '../../infrastructure/clock/clock';
-import { AuditActorRef, auditActorOf } from '../audit/audit.service';
+import { AuditActorRef } from '../audit/audit.service';
 import { displayStep } from '../domain/display-step';
 import { MatchCancellationService } from '../domain/match-cancellation.service';
 import { FilesService } from '../files/files.service';
