@@ -115,29 +115,43 @@ export async function seedDummyAccounts(app: INestApplicationContext, password: 
   if (sb.bootstrap_locked) {
     skipped.push('Admin (bootstrap sudah terkunci; gunakan Admin yang ada)');
   } else {
-    const gov = app.get(AdminGovernanceService);
-    const res = await gov.bootstrap(
-      [
-        { name: '[DUMMY] Admin Satu', phone: SEED_PHONES.admin1 },
-        { name: '[DUMMY] Admin Dua', phone: SEED_PHONES.admin2 },
-      ],
-      { devPassword: password },
-    );
-    const [a1, a2] = res.map((r) => r.accountId);
-    // CATATAN: dengan tepat 2 Admin, permintaan BERI_IZIN tidak dapat diselesaikan lewat API
-    // (pengaju ≠ target, penyetuju ≠ pengaju, penyetuju ≠ target ⇒ butuh Admin ketiga). Seed development
-    // TIDAK memalsukan catatan persetujuan; izin diberikan langsung dan diaudit sebagai DEV_SEED_ADMIN_PERMISSION.
-    const grants: [string, AdminPermission][] = [
-      ...(['AKSES_DOKUMEN', 'AKSES_IDENTITAS_DONATUR', 'LEGAL_HOLD', 'KELOLA_KONFIGURASI', 'LIHAT_RIWAYAT_PERUBAHAN'] as AdminPermission[]).map((p) => [a1, p] as [string, AdminPermission]),
-      [a2, 'KELOLA_KONFIGURASI'],
-    ];
-    await database.transaction(async (tx) => {
-      for (const [target, permission] of grants) {
-        await tx.insertInto('admin_permissions').values({ admin_id: target, permission, granted_via_request_id: null }).onConflict((oc) => oc.columns(['admin_id', 'permission']).doNothing()).execute();
-        await audit.record(tx, { actor: SYSTEM_ACTOR, action: 'DEV_SEED_ADMIN_PERMISSION', objectType: 'ADMIN', personAccountId: target, reasonCode: permission });
-      }
-    });
+    await bootstrapDevAdmins(app, password, { admin1: SEED_PHONES.admin1, admin2: SEED_PHONES.admin2 });
     created.push(`Admin Satu ${SEED_PHONES.admin1} (KELOLA_ADMIN + AKSES_DOKUMEN, AKSES_IDENTITAS_DONATUR, LEGAL_HOLD, KELOLA_KONFIGURASI, LIHAT_RIWAYAT_PERUBAHAN)`, `Admin Dua ${SEED_PHONES.admin2} (KELOLA_ADMIN + KELOLA_KONFIGURASI)`);
   }
   return { created, skipped };
+}
+
+/**
+ * Bootstrap 2 Admin (jalur resmi AdminGovernanceService.bootstrap, devPassword) + izin khusus development.
+ * CATATAN: dengan tepat 2 Admin, permintaan BERI_IZIN tidak dapat diselesaikan lewat API
+ * (pengaju ≠ target, penyetuju ≠ pengaju, penyetuju ≠ target ⇒ butuh Admin ketiga). Seed/test TIDAK memalsukan
+ * catatan persetujuan; izin diberikan langsung dan diaudit sebagai DEV_SEED_ADMIN_PERMISSION.
+ */
+export async function bootstrapDevAdmins(
+  app: INestApplicationContext,
+  password: string,
+  phones: { admin1: string; admin2: string },
+  names: [string, string] = ['[DUMMY] Admin Satu', '[DUMMY] Admin Dua'],
+): Promise<{ admin1Id: string; admin2Id: string }> {
+  const database = app.get(DatabaseService);
+  const audit = app.get(AuditService);
+  const res = await app.get(AdminGovernanceService).bootstrap(
+    [
+      { name: names[0], phone: phones.admin1 },
+      { name: names[1], phone: phones.admin2 },
+    ],
+    { devPassword: password },
+  );
+  const [a1, a2] = res.map((r) => r.accountId);
+  const grants: [string, AdminPermission][] = [
+    ...(['AKSES_DOKUMEN', 'AKSES_IDENTITAS_DONATUR', 'LEGAL_HOLD', 'KELOLA_KONFIGURASI', 'LIHAT_RIWAYAT_PERUBAHAN'] as AdminPermission[]).map((p) => [a1, p] as [string, AdminPermission]),
+    [a2, 'KELOLA_KONFIGURASI'],
+  ];
+  await database.transaction(async (tx) => {
+    for (const [target, permission] of grants) {
+      await tx.insertInto('admin_permissions').values({ admin_id: target, permission, granted_via_request_id: null }).onConflict((oc) => oc.columns(['admin_id', 'permission']).doNothing()).execute();
+      await audit.record(tx, { actor: SYSTEM_ACTOR, action: 'DEV_SEED_ADMIN_PERMISSION', objectType: 'ADMIN', personAccountId: target, reasonCode: permission });
+    }
+  });
+  return { admin1Id: a1, admin2Id: a2 };
 }

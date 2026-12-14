@@ -16,7 +16,7 @@ export class SubjectParam extends QueueTypeParam {
 }
 
 export class ChecklistItemDto {
-  @ApiProperty({ example: 'CK-DON-01' }) @IsString() @Matches(/^CK-[A-Z]{3}-\d{2}$/)
+  @ApiProperty({ example: 'CK-DON-01' }) @IsString() @Matches(/^CK-[A-Z]{2,3}-\d{2}$/)
   itemCode: string;
   @ApiProperty({ enum: ['LOLOS', 'GAGAL', 'TIDAK_BERLAKU'] }) @IsIn(['LOLOS', 'GAGAL', 'TIDAK_BERLAKU'])
   result: 'LOLOS' | 'GAGAL' | 'TIDAK_BERLAKU';
