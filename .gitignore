@@ -13,21 +13,21 @@ coverage/
 *.p12
 *.pfx
 credentials*.json
-secrets/
+/secrets/
 
 # Data development
-storage/
-uploads/
-backups/
+/storage/
+/uploads/
+/backups/
 *.dump
 *.sql.gz
 
 # Log & sementara
-logs/
+/logs/
 *.log
 npm-debug.log*
-tmp/
-.tmp/
+/tmp/
+/.tmp/
 .DS_Store
 .idea/
 .vscode/*

@@ -9,6 +9,26 @@ Backend platform **hibah barang/makanan** ASA KITA. Penerima adalah **organisasi
 - **Belum siap produksi.** Penyedia WhatsApp (OTP) belum dipilih, dan storage/KMS cloud belum ditentukan.
 - Rincian status: [docs/development/IMPLEMENTATION-PROGRESS.md](docs/development/IMPLEMENTATION-PROGRESS.md) dan [docs/architecture/decisions.md](docs/architecture/decisions.md).
 
+## Untuk tim Frontend: mulai di sini
+
+Tim FE cukup membaca folder **`docs/api/`**. Folder lain (`src/`, `test/`, `database/`, `scripts/`, `docs/development/`, `docs/source/`) adalah urusan backend dan boleh dilewati.
+
+Baca berurutan:
+
+| # | File | Isi |
+|---|---|---|
+| 1 | [docs/api/panduan-integrasi-frontend.md](docs/api/panduan-integrasi-frontend.md) | **Wajib dibaca pertama.** Aturan dasar: base URL, cookie + CSRF, `Idempotency-Key`, format respons, paginasi. Juga pemetaan layar Figma ke endpoint. |
+| 2 | [docs/api/frontend-api-status.md](docs/api/frontend-api-status.md) | Fitur mana yang sudah siap, sebagian, mock, atau belum ada. |
+| 3 | [docs/api/api-flow-examples.md](docs/api/api-flow-examples.md) | Contoh urutan request untuk alur utama (registrasi, pengajuan, hibah, pengiriman). |
+| 4 | [docs/api/api-error-catalog.md](docs/api/api-error-catalog.md) | Daftar `error.code` dan cara menanganinya di UI. |
+| 5 | [docs/api/openapi.yaml](docs/api/openapi.yaml) | Kontrak lengkap semua endpoint. Bisa dibuka di Swagger Editor atau Postman (Import). |
+| — | [docs/api/api-endpoint-matrix.md](docs/api/api-endpoint-matrix.md) | Tabel ringkas semua endpoint, siapa yang boleh mengakses, dan statusnya. |
+| — | [docs/api/api-changelog.md](docs/api/api-changelog.md) | Perubahan kontrak API dari waktu ke waktu. |
+
+Dua cara mencoba API:
+- **Tanpa backend (paling cepat).** Cukup Node.js, tanpa `npm install`: `node scripts/mock-server.js` → `http://localhost:4010/api/v1`. Server ini mengembalikan contoh respons dari OpenAPI. Untuk mencoba respons error, kirim header `Prefer: code=409` (atau kode lain).
+- **Backend asli.** Ikuti "Mulai cepat" di bawah. Swagger UI tersedia di `http://localhost:3000/docs`. Di mode development, kode OTP tidak terkirim ke WhatsApp; kode itu muncul di log terminal backend.
+
 ## Stack
 
 | Bagian | Pilihan |
