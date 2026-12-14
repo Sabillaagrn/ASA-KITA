@@ -10,7 +10,7 @@ import { AuditActorRef, auditActorOf } from '../audit/audit.service';
 import { displayStep } from '../domain/display-step';
 import { MatchCancellationService } from '../domain/match-cancellation.service';
 import { FilesService } from '../files/files.service';
-import { computeScore } from '../matching/scoring';
+import { computeScore, roundHalfUp } from '../matching/scoring';
 import { ScoringService } from '../matching/scoring.service';
 import { BusinessConfigService } from '../platform/business-config.service';
 import { TransitionsService } from '../platform/transitions.service';
@@ -123,7 +123,7 @@ export class AidRequestsService {
       .orderBy('aid_request_id')
       .orderBy('created_at', 'desc')
       .execute();
-    return new Map(rows.map((r) => [r.aid_request_id, { sStored: r.s_stored, sDisplay: Math.round(Number(r.s_stored) + 1e-9) }]));
+    return new Map(rows.map((r) => [r.aid_request_id, { sStored: r.s_stored, sDisplay: roundHalfUp(r.s_stored, 0).toNumber() }]));
   }
 
   private async activeFlow(db: Db | Tx, ids: string[]) {

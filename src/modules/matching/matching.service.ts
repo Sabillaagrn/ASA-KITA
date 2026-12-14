@@ -12,7 +12,7 @@ import { MatchCancellationService } from '../domain/match-cancellation.service';
 import { ActiveConfig, BusinessConfigService, BusinessParams } from '../platform/business-config.service';
 import { OutboxService } from '../platform/outbox.service';
 import { TransitionsService } from '../platform/transitions.service';
-import { ALGORITHM_VERSION, CandidateFacts, assertWeights, computeScore, evaluateFilters, haversineKm, rankCandidates } from './scoring';
+import { ALGORITHM_VERSION, CandidateFacts, assertWeights, computeScore, evaluateFilters, haversineKm, rankCandidates, roundHalfUp } from './scoring';
 import { ScoringService } from './scoring.service';
 
 const URGENCY_LABEL: Record<string, string> = { MENDESAK: 'Mendesak', MINGGU_INI: 'Minggu ini', REGULER: 'Reguler' };
@@ -310,7 +310,7 @@ export class MatchingService {
       responseDeadline: m.response_deadline,
       deliveryMethod: m.delivery_method,
       recipient: { category: m.category, districtName: m.district, distanceKm: m.distance_km, beneficiaries: m.beneficiaries, urgencyLabel: URGENCY_LABEL[m.urgency_verified ?? m.urgency], reasonText: m.reason_text },
-      sDisplay: Math.round(Number(m.s_stored) + 1e-9),
+      sDisplay: roundHalfUp(m.s_stored, 0).toNumber(),
       shipmentId: m.shipment_id,
     };
   }
