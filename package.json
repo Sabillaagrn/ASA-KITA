@@ -76,10 +76,10 @@
     "db:types": "kysely-codegen --dialect postgres --out-file src/database/db.types.ts --exclude-pattern schema_migrations --numeric-parser string",
     "seed": "ts-node --transpile-only scripts/seed.ts",
     "admin:bootstrap": "ts-node --transpile-only scripts/bootstrap-admin.ts",
-    "openapi:generate": "ts-node --transpile-only scripts/generate-openapi.ts",
+    "openapi:generate": "ts-node --transpile-only scripts/generate-openapi.ts && redocly bundle docs/api/openapi.json -o docs/api/openapi.yaml && node scripts/generate-endpoint-matrix.js",
     "openapi:lint": "redocly lint docs/api/openapi.yaml --config redocly.yaml",
     "mock:api": "node scripts/mock-server.js",
     "secrets:check": "node scripts/check-secrets.js",
-    "quality-gate": "npm run lint && npm run typecheck && npm run build && npm run test && npm run test:integration && npm run test:e2e && npm run openapi:generate && npm run openapi:lint && npm run secrets:check"
+    "quality-gate": "npm run lint && npm run typecheck && npm run build && npm run test:all && npm run openapi:generate && npm run openapi:lint && npm run secrets:check"
   }
 }

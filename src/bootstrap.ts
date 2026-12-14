@@ -91,7 +91,7 @@ export function buildOpenApi(app: INestApplication): OpenAPIObject {
           properties: {
             code: { type: 'string', enum: Object.keys(ERROR_CATALOG) },
             message: { type: 'string' },
-            details: { nullable: true },
+            details: { description: 'Objek, array per field (VALIDATION_ERROR), atau null' },
           },
         },
         meta: { $ref: '#/components/schemas/Meta' },
