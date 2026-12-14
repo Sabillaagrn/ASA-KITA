@@ -49,7 +49,7 @@ export function ApiDoc(o: ApiDocOptions): MethodDecorator {
                 required: ['success', 'data', 'meta'],
                 properties: {
                   success: { type: 'boolean', enum: [true] },
-                  data: o.paginated ? { type: 'array', items: { type: 'object' } } : { type: 'object', nullable: true },
+                  data: o.paginated || Array.isArray(o.example) ? { type: 'array', items: { type: 'object' } } : { type: 'object', nullable: true },
                   meta: { $ref: '#/components/schemas/Meta' },
                 },
               },

@@ -1,0 +1,17 @@
+# Konfigurasi lint OpenAPI (npm run openapi:lint). Spesifikasi dihasilkan dari kode: npm run openapi:generate.
+extends:
+  - recommended
+rules:
+  # Server http://localhost:3000 dicantumkan dengan sengaja untuk development lokal (tidak ada URL staging/produksi yang dikarang).
+  no-server-example.com: off
+  # /files/{id}/content dan /files/blob/{token} dibedakan oleh segmen literal.
+  no-ambiguous-paths: warn
+  # Envelope sukses memakai contoh tingkat media type, bukan per-properti.
+  no-invalid-media-type-examples: warn
+  operation-4xx-response: error
+  operation-operationId-unique: error
+  # Endpoint publik (health, /public/metrics, registrasi) sengaja tanpa security.
+  security-defined: off
+  # Tag ditulis di controller; deskripsi tag belum diisi.
+  tag-description: off
+  info-license: off

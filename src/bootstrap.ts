@@ -29,6 +29,7 @@ export async function createApp(env: Env, opts: { logger?: boolean } = {}): Prom
     exposedHeaders: ['X-Request-Id', 'Retry-After', 'Idempotent-Replayed'],
   });
   app.useBodyParser('json', { limit: '256kb' });
+  app.useBodyParser('raw', { type: ['image/jpeg', 'image/png', 'application/pdf', 'application/octet-stream'], limit: '5mb' });
   app.setGlobalPrefix(API_PREFIX);
   app.useGlobalPipes(
     new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true, transformOptions: { enableImplicitConversion: false } }),
@@ -90,7 +91,7 @@ export function buildOpenApi(app: INestApplication): OpenAPIObject {
           properties: {
             code: { type: 'string', enum: Object.keys(ERROR_CATALOG) },
             message: { type: 'string' },
-            details: { nullable: true },
+            details: { description: 'Objek, array per field (VALIDATION_ERROR), atau null' },
           },
         },
         meta: { $ref: '#/components/schemas/Meta' },

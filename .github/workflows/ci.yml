@@ -1,0 +1,71 @@
+# CI ASA KITA backend: install, lint, typecheck, build, migrasi, test, OpenAPI, pemeriksa rahasia.
+# TIDAK ada langkah deploy (deploy produksi otomatis sengaja tidak dibuat — Task 05).
+name: CI
+
+on:
+  push:
+    branches: [develop, main, 'feature/**']
+  pull_request:
+    branches: [develop, main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: asa_kita_ci
+          POSTGRES_USER: asa_kita
+          POSTGRES_PASSWORD: ci_only_password # secrets-check: allow (DB sekali pakai di runner CI)
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U asa_kita -d asa_kita_ci"
+          --health-interval 5s --health-timeout 3s --health-retries 20
+    env:
+      NODE_ENV: test
+      DATABASE_HOST: 127.0.0.1
+      DATABASE_PORT: "5432"
+      DATABASE_NAME: asa_kita_ci
+      TEST_DATABASE_NAME: asa_kita_test
+      DATABASE_USER: asa_kita
+      DATABASE_PASSWORD: ci_only_password # secrets-check: allow
+      WHATSAPP_PROVIDER: mock
+      STORAGE_DRIVER: local
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install
+        run: npm ci --no-audit --no-fund
+      - name: Pemeriksa rahasia
+        run: npm run secrets:check
+      - name: Lint
+        run: npm run lint
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Build
+        run: npm run build
+      - name: Kunci sesi/enkripsi sekali pakai untuk CI
+        run: |
+          for k in SESSION_SECRET ENCRYPTION_KEY HMAC_KEY; do echo "$k=$(openssl rand -hex 32)" >> "$GITHUB_ENV"; done
+      - name: Migrasi (DB CI)
+        run: NODE_ENV=development npm run migration:latest
+      - name: Test unit + integrasi + e2e (DB asa_kita_test dibuat otomatis)
+        run: npm run test:all
+      - name: OpenAPI generate + lint
+        run: |
+          npm run openapi:generate
+          npm run openapi:lint
+      - name: OpenAPI di repo harus sesuai kode
+        run: git diff --exit-code -- docs/api/openapi.json docs/api/openapi.yaml
