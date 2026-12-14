@@ -9,7 +9,7 @@
 const { execFileSync } = require('node:child_process');
 const { readFileSync, statSync } = require('node:fs');
 
-const FORBIDDEN_FILES = [/(^|\/)\.env(\.(?!example$)[^/]+)?$/, /\.(pem|key|p12|pfx)$/i, /(^|\/)credentials[^/]*\.json$/i, /(^|\/)secrets\//];
+const FORBIDDEN_FILES = [/(^|\/)\.env(\.(?!example$)[^/]+)?$/, /\.(pem|key|p12|pfx)$/i, /(^|\/)credentials[^/]*\.json$/i, /(^|\/)secrets\//, /\.(dump|backup)$/i, /(^|\/)backups\//];
 const PATTERNS = [
   { name: 'AWS access key', re: /\bAKIA[0-9A-Z]{16}\b/ },
   { name: 'Private key', re: /-----BEGIN (RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----/ },
