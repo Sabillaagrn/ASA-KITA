@@ -5,6 +5,8 @@ import type { Env } from '../config/env';
 types.setTypeParser(types.builtins.NUMERIC, (v) => v);
 // bigint (int8) → string agar aman untuk id audit; count(*) dikonversi eksplisit di query.
 types.setTypeParser(types.builtins.INT8, (v) => v);
+// date (tanpa jam) → string 'YYYY-MM-DD' agar tidak bergeser zona waktu (mis. WIB → hari sebelumnya di UTC).
+types.setTypeParser(types.builtins.DATE, (v) => v);
 
 export function createPool(env: Pick<Env, 'DATABASE_HOST' | 'DATABASE_PORT' | 'DATABASE_NAME' | 'DATABASE_USER' | 'DATABASE_PASSWORD' | 'DATABASE_SSL' | 'DATABASE_POOL_MAX'>): Pool {
   return new Pool({

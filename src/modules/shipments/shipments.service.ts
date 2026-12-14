@@ -407,14 +407,43 @@ export class ShipmentsService {
   }
 
   async fail(actor: Actor, id: string, reasonCode: string, itemStillAvailable: boolean, requestId: string) {
-    return this.database.transaction(async (tx) => {
-      const c = await this.lockChain(tx, id);
-      if (!['KURIR_DIPESAN', 'DIKIRIM'].includes(c.status)) this.notAllowed(c, 'T-SHP-12');
-      const who = this.who(actor);
-      await this.setStatus(tx, c, 'GAGAL', 'T-SHP-12', 'SHIPMENT_FAILED', who, requestId, { end_reason_code: reasonCode }, reasonCode);
-      await this.releaseAfterEnd(tx, c, who, requestId, itemStillAvailable ? 'TERVERIFIKASI' : 'TIDAK_TERSEDIA', reasonCode);
-      return { id: c.id, status: 'GAGAL', donationStatus: itemStillAvailable ? 'TERVERIFIKASI' : 'TIDAK_TERSEDIA', aidRequestStatus: 'TERVERIFIKASI' };
-    });
+    return this.database.transaction((tx) => this.failTx(tx, this.who(actor), id, reasonCode, itemStillAvailable, requestId));
+  }
+
+  /** T-SHP-12 di dalam transaksi pemanggil (dipakai juga oleh penyelesaian laporan kendala). */
+  async failTx(tx: Tx, who: AuditActorRef, id: string, reasonCode: string, itemStillAvailable: boolean, requestId: string | null) {
+    const c = await this.lockChain(tx, id);
+    if (!['KURIR_DIPESAN', 'DIKIRIM'].includes(c.status)) this.notAllowed(c, 'T-SHP-12');
+    await this.setStatus(tx, c, 'GAGAL', 'T-SHP-12', 'SHIPMENT_FAILED', who, requestId, { end_reason_code: reasonCode }, reasonCode);
+    await this.releaseAfterEnd(tx, c, who, requestId, itemStillAvailable ? 'TERVERIFIKASI' : 'TIDAK_TERSEDIA', reasonCode);
+    return { id: c.id, status: 'GAGAL' as const, donationStatus: itemStillAvailable ? 'TERVERIFIKASI' : 'TIDAK_TERSEDIA', aidRequestStatus: 'TERVERIFIKASI' };
+  }
+
+  /**
+   * T-SHP-13 oleh Admin, HANYA untuk penyelesaian laporan kendala (FR-049) dengan bukti terima yang diunggah
+   * CP terverifikasi organisasi penerima. Konfirmasi dicatat atas nama keanggotaan CP pengunggah bukti.
+   */
+  async receiptFromReportTx(tx: Tx, who: AuditActorRef, id: string, proofFileIds: string[], qtyReceived: number, requestId: string | null) {
+    const c = await this.ctx(tx, id, true);
+    if (c.status !== 'DIKIRIM') this.notAllowed(c, 'T-SHP-13');
+    if (qtyReceived > c.qty_allocated) throw new AppError('VALIDATION_ERROR', undefined, [{ field: 'qtyReceived', message: `≤ ${c.qty_allocated}` }]);
+    if (!proofFileIds.length) throw new AppError('EVIDENCE_REQUIRED', 'Bukti terima dari CP wajib.');
+    const files = await tx.selectFrom('files').select(['id', 'owner_account_id', 'kind', 'status']).where('id', 'in', proofFileIds).execute();
+    const owners = new Set(files.map((f) => f.owner_account_id));
+    if (files.length !== new Set(proofFileIds).size || files.some((f) => f.kind !== 'BUKTI_TERIMA' || f.status !== 'AKTIF') || owners.size !== 1) {
+      throw new AppError('VALIDATION_ERROR', 'Bukti harus berkas BUKTI_TERIMA aktif dari satu CP organisasi penerima.', [{ field: 'proofFileIds', message: 'tidak valid' }]);
+    }
+    const m = await tx.selectFrom('cp_memberships').select('id').where('organization_id', '=', c.organization_id).where('account_id', '=', [...owners][0]).where('status', '=', 'TERVERIFIKASI').executeTakeFirst();
+    if (!m) throw new AppError('VALIDATION_ERROR', 'Bukti tidak diunggah oleh CP terverifikasi organisasi penerima.', [{ field: 'proofFileIds', message: 'bukan CP penerima' }]);
+    for (const f of proofFileIds) {
+      await tx.insertInto('shipment_proofs').values({ shipment_id: id, file_id: f, kind: 'BUKTI_TERIMA' }).onConflict((oc) => oc.doNothing()).execute();
+      await tx.updateTable('files').set({ subject_type: 'PENGIRIMAN', subject_id: id }).where('id', '=', f).execute();
+    }
+    await tx.insertInto('receipt_confirmations').values({ shipment_id: id, confirmed_by_membership_id: m.id, qty_ok: qtyReceived === c.qty_allocated, fit_ok: true, qty_received: qtyReceived, rating: null, prayer_text: null, prayer_public: false }).execute();
+    const now = this.clock.now();
+    await this.setStatus(tx, c, 'DITERIMA', 'T-SHP-13', 'SHIPMENT_RECEIVED', who, requestId, { received_at: now, qty_received: qtyReceived }, 'LAPORAN_KENDALA');
+    await this.outbox.emit(tx, 'SHIPMENT_RECEIVED', 'SHIPMENT', c.id, [{ accountId: c.donor_account_id, title: 'Bantuan sudah diterima', body: 'Penerimaan bantuan Anda dikonfirmasi setelah pemeriksaan laporan kendala.', linkType: 'SHIPMENT', linkId: c.id }]);
+    return { id: c.id, status: 'DITERIMA' as const, qtyReceived, receivedAt: now };
   }
 
   // ------------------------------------------------------------------ Diterima (FR-045)

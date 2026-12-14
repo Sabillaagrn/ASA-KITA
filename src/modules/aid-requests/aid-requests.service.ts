@@ -64,7 +64,14 @@ export class AidRequestsService {
       const org = await tx.selectFrom('organizations').select(['id', 'status']).where('id', '=', m.organizationId).forUpdate().executeTakeFirstOrThrow();
       if (org.status !== 'TERVERIFIKASI') throw new AppError('FORBIDDEN', 'Organisasi belum terverifikasi.');
       const active = await tx.selectFrom('aid_requests').select(sql<number>`count(*)::int`.as('n')).where('organization_id', '=', org.id).where('status', 'in', [...ACTIVE_REQUEST_STATUSES]).executeTakeFirstOrThrow();
-      if (active.n >= cfg.params.quotaActiveRequests) throw new AppError('QUOTA_EXCEEDED', undefined, { active: active.n, limit: cfg.params.quotaActiveRequests });
+      // FR-014: kuota penuh → pakai pengecualian dari banding KEBUTUHAN_MENDESAK yang DITERIMA dan belum dipakai (satu pengajuan).
+      let quotaExceptionAppealId: string | null = null;
+      if (active.n >= cfg.params.quotaActiveRequests) {
+        const exc = await tx.selectFrom('appeals').select('id').where('type', '=', 'KEBUTUHAN_MENDESAK').where('subject_type', '=', 'ORGANISASI').where('subject_id', '=', org.id).where('status', '=', 'DITERIMA').where('quota_exception_used', '=', false).orderBy('decided_at').limit(1).forUpdate().executeTakeFirst();
+        if (!exc) throw new AppError('QUOTA_EXCEEDED', undefined, { active: active.n, limit: cfg.params.quotaActiveRequests, appealType: 'KEBUTUHAN_MENDESAK' });
+        await tx.updateTable('appeals').set({ quota_exception_used: true, version: sql`version + 1` }).where('id', '=', exc.id).execute();
+        quotaExceptionAppealId = exc.id;
+      }
       const ids = dto.attachmentFileIds ?? [];
       await this.files.assertAttachable(tx, actor.accountId, ids, 'DOK_PENGAJUAN');
       const row = await tx
@@ -79,6 +86,7 @@ export class AidRequestsService {
           urgency: dto.urgency,
           reason_text: dto.reasonText.trim(),
           honesty_declared_at: this.clock.now(),
+          quota_exception_appeal_id: quotaExceptionAppealId,
         })
         .returning(['id', 'status', 'version'])
         .executeTakeFirstOrThrow();
@@ -87,7 +95,7 @@ export class AidRequestsService {
         await tx.updateTable('files').set({ subject_type: 'PENGAJUAN', subject_id: row.id }).where('id', '=', f).execute();
       }
       await this.transitions.record(tx, { objectType: 'AID_REQUEST', objectId: row.id, from: null, to: 'DIAJUKAN', code: 'T-REQ-01', action: 'REQUEST_SUBMITTED', actor: this.cpActor(actor), requestId });
-      return { id: row.id, status: row.status, displayStep: displayStep(row.status, null, null), version: row.version, quota: { active: active.n + 1, limit: cfg.params.quotaActiveRequests } };
+      return { id: row.id, status: row.status, displayStep: displayStep(row.status, null, null), version: row.version, quota: { active: active.n + 1, limit: cfg.params.quotaActiveRequests, exceptionAppealId: quotaExceptionAppealId } };
     });
   }
 

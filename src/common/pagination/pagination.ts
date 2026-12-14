@@ -24,6 +24,8 @@ export class Paginated<T> {
     readonly items: T[],
     readonly nextCursor: string | null,
     readonly limit: number,
+    /** Tambahan di meta (mis. unreadCount). */
+    readonly extraMeta?: Record<string, unknown>,
   ) {}
 }
 

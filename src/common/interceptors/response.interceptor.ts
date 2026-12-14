@@ -17,7 +17,7 @@ export class ResponseInterceptor implements NestInterceptor {
           return {
             success: true,
             data: body.items,
-            meta: { requestId: req.requestId, pagination: { nextCursor: body.nextCursor, limit: body.limit } },
+            meta: { requestId: req.requestId, pagination: { nextCursor: body.nextCursor, limit: body.limit }, ...(body.extraMeta ?? {}) },
           };
         }
         return { success: true, data: body ?? null, meta: { requestId: req.requestId } };
