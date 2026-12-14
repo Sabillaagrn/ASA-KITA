@@ -15,6 +15,7 @@ import { AuditAdminModule } from './audit-admin/audit-admin.controller';
 import { LegalHoldsModule } from './legal-holds/legal-holds.module';
 import { AppealsModule } from './appeals/appeals.module';
 import { ReportingModule } from './reporting/reporting.module';
+import { JobsModule } from './jobs/jobs.service';
 
 // Daftar modul fitur bisnis. Ditambah per fase implementasi.
-export const FEATURE_MODULES: any[] = [DomainModule, AdminModule, DonorsModule, FilesModule, OrganizationsModule, MatchingCoreModule, VerificationModule, MasterDataModule, AidRequestsModule, DonationsModule, MatchingModule, ShipmentsModule, NotificationsModule, AuditAdminModule, LegalHoldsModule, AppealsModule, ReportingModule];
+export const FEATURE_MODULES: any[] = [DomainModule, AdminModule, DonorsModule, FilesModule, OrganizationsModule, MatchingCoreModule, VerificationModule, MasterDataModule, AidRequestsModule, DonationsModule, MatchingModule, ShipmentsModule, NotificationsModule, AuditAdminModule, LegalHoldsModule, AppealsModule, ReportingModule, JobsModule];

@@ -89,9 +89,10 @@ export async function dispatchedShipment(api: Api, admins: Admins, cp: Cp, donor
   ok(run, 201, 'candidates');
   const cand = run.body.data.candidates.find((c: { aidRequestId: string }) => c.aidRequestId === aidRequestId);
   if (!cand) throw new Error(`pengajuan ${aidRequestId} tidak ada di kandidat`);
+  const food = false;
   const m = await api.post('/admin/matches', a, {
     candidateRunId: run.body.data.candidateRunId, donationId, aidRequestId,
-    checklist: passAll(['CK-MAT-01', 'CK-MAT-02', 'CK-MAT-03', 'CK-MAT-04']).items,
+    checklist: passAll(['CK-MAT-01', 'CK-MAT-02', 'CK-MAT-03', 'CK-MAT-04', ...(cand.rank !== 1 ? ['CK-MAT-05'] : []), ...(food ? ['CK-MAT-06'] : [])]).items,
     ...(cand.rank !== 1 ? { selectionReason: 'Dipilih untuk skenario uji otomatis (bukan peringkat 1).' } : {}),
   });
   ok(m, 201, 'match');

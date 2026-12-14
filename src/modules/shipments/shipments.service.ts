@@ -7,7 +7,7 @@ import { DatabaseService, Db, Tx } from '../../database/database.service';
 import type { DeliveryMethod, PaymentMode, ShipmentStatus } from '../../database/db.types';
 import { Clock, HOUR, addMs } from '../../infrastructure/clock/clock';
 import { CryptoService } from '../../infrastructure/crypto/crypto.service';
-import { AuditActorRef, AuditService, auditActorOf } from '../audit/audit.service';
+import { AuditActorRef, AuditService, SYSTEM_ACTOR, auditActorOf } from '../audit/audit.service';
 import { displayStep } from '../domain/display-step';
 import { FilesService } from '../files/files.service';
 import { BusinessConfigService } from '../platform/business-config.service';
@@ -358,7 +358,7 @@ export class ShipmentsService {
   }
 
   // ------------------------------------------------------------------ Batal / gagal (efek berantai)
-  private async releaseAfterEnd(tx: Tx, c: Ctx, who: AuditActorRef, requestId: string | null, donationTo: 'TERVERIFIKASI' | 'DITARIK' | 'TIDAK_TERSEDIA', reason: string) {
+  private async releaseAfterEnd(tx: Tx, c: Ctx, who: AuditActorRef, requestId: string | null, donationTo: 'TERVERIFIKASI' | 'DITARIK' | 'TIDAK_TERSEDIA' | 'KEDALUWARSA', reason: string) {
     await tx.updateTable('matches').set({ status: 'DIBATALKAN', ended_at: this.clock.now(), end_reason: reason, version: sql`version + 1` }).where('id', '=', c.match_id).execute();
     await this.transitions.record(tx, { objectType: 'MATCH', objectId: c.match_id, from: 'DISETUJUI_DONATUR', to: 'DIBATALKAN', code: 'T-MAT-07', action: 'MATCH_CANCELLED', actor: who, reasonCode: reason, requestId });
     const r = await tx.selectFrom('aid_requests').select('status').where('id', '=', c.aid_request_id).executeTakeFirstOrThrow();
@@ -368,9 +368,9 @@ export class ShipmentsService {
     }
     const d = await tx.selectFrom('donations').select('status').where('id', '=', c.donation_id).executeTakeFirstOrThrow();
     if (d.status === 'DALAM_PROSES') {
-      const code = donationTo === 'TERVERIFIKASI' ? 'T-ITM-06' : donationTo === 'DITARIK' ? 'T-ITM-07' : 'T-ITM-10';
+      const code = donationTo === 'TERVERIFIKASI' ? 'T-ITM-06' : donationTo === 'DITARIK' ? 'T-ITM-07' : donationTo === 'KEDALUWARSA' ? 'T-ITM-08' : 'T-ITM-10';
       await tx.updateTable('donations').set({ status: donationTo, version: sql`version + 1` }).where('id', '=', c.donation_id).execute();
-      await this.transitions.record(tx, { objectType: 'DONATION', objectId: c.donation_id, from: 'DALAM_PROSES', to: donationTo, code, action: donationTo === 'TERVERIFIKASI' ? 'ITEM_RELEASED' : donationTo === 'DITARIK' ? 'ITEM_WITHDRAWN' : 'ITEM_UNAVAILABLE', actor: who, reasonCode: reason, requestId });
+      await this.transitions.record(tx, { objectType: 'DONATION', objectId: c.donation_id, from: 'DALAM_PROSES', to: donationTo, code, action: donationTo === 'TERVERIFIKASI' ? 'ITEM_RELEASED' : donationTo === 'DITARIK' ? 'ITEM_WITHDRAWN' : donationTo === 'KEDALUWARSA' ? 'ITEM_EXPIRED' : 'ITEM_UNAVAILABLE', actor: who, reasonCode: reason, requestId });
     }
     const cps = await this.cpAccounts(tx, c.organization_id);
     await this.outbox.emit(tx, 'SHIPMENT_ENDED', 'SHIPMENT', c.id, [
@@ -386,6 +386,41 @@ export class ShipmentsService {
     await tx.selectFrom('aid_requests').select('id').where('id', '=', pre.aid_request_id).forUpdate().execute();
     await tx.selectFrom('matches').select('id').where('id', '=', pre.match_id).forUpdate().execute();
     return this.ctx(tx, id, true);
+  }
+
+  /** T-SHP-11 oleh SISTEM (mis. makanan kedaluwarsa, T-ITM-08). Hanya status pra-DIKIRIM; selain itu tidak melakukan apa pun. */
+  async systemCancelTx(tx: Tx, id: string, reasonCode: string, donationTo: 'TERVERIFIKASI' | 'KEDALUWARSA'): Promise<boolean> {
+    const c = await this.lockChain(tx, id);
+    if (!PRE_DISPATCH.includes(c.status)) return false;
+    await this.cancelActiveQuotes(tx, c.id, SYSTEM_ACTOR, null);
+    await this.setStatus(tx, c, 'DIBATALKAN', 'T-SHP-11', 'SHIPMENT_CANCELLED', SYSTEM_ACTOR, null, { end_reason_code: reasonCode }, reasonCode);
+    await this.releaseAfterEnd(tx, c, SYSTEM_ACTOR, null, donationTo, reasonCode);
+    return true;
+  }
+
+  /**
+   * T-QUO-04 + T-SHP-05/09 (job quote.expire): penawaran DIAJUKAN lewat tenggat → KEDALUWARSA, pengiriman kembali
+   * MENUNGGU_RINCIAN (booking_ref dikosongkan untuk T-SHP-09; Admin membatalkan pesanan di penyedia). Cek ulang di dalam kunci.
+   */
+  async expireQuoteTx(tx: Tx, quoteId: string): Promise<boolean> {
+    const pre = await tx.selectFrom('shipping_quotes').select('shipment_id').where('id', '=', quoteId).executeTakeFirst();
+    if (!pre) return false;
+    const c = await this.ctx(tx, pre.shipment_id, true);
+    const q = await tx.selectFrom('shipping_quotes').select(['id', 'status', 'deadline']).where('id', '=', quoteId).forUpdate().executeTakeFirstOrThrow();
+    const now = this.clock.now();
+    if (q.status !== 'DIAJUKAN' || q.deadline > now) return false;
+    await tx.updateTable('shipping_quotes').set({ status: 'KEDALUWARSA', decided_at: now, version: sql`version + 1` }).where('id', '=', q.id).execute();
+    await this.transitions.record(tx, { objectType: 'SHIPPING_QUOTE', objectId: q.id, from: 'DIAJUKAN', to: 'KEDALUWARSA', code: 'T-QUO-04', action: 'QUOTE_EXPIRED', actor: SYSTEM_ACTOR });
+    if (!['MENUNGGU_PERSETUJUAN_ONGKIR', 'MENUNGGU_PERSETUJUAN_ULANG'].includes(c.status)) return true;
+    const reapproval = c.status === 'MENUNGGU_PERSETUJUAN_ULANG';
+    await this.cancelActiveQuotes(tx, c.id, SYSTEM_ACTOR, null, ['DISETUJUI']);
+    await this.setStatus(tx, c, 'MENUNGGU_RINCIAN', reapproval ? 'T-SHP-09' : 'T-SHP-05', reapproval ? 'SHIPPING_FEE_REAPPROVAL_EXPIRED' : 'SHIPPING_FEE_EXPIRED', SYSTEM_ACTOR, null, { approved_fee: null, booking_ref: null, booked_by: null, actual_fee: null, courier_contact_enc: null }, 'TENGGAT_LEWAT');
+    const cps = await this.cpAccounts(tx, c.organization_id, 'SETUJUI_ONGKIR');
+    await this.outbox.emit(tx, 'QUOTE_EXPIRED', 'SHIPMENT', c.id, [
+      ...cps.map((a) => ({ accountId: a, title: 'Persetujuan ongkir kedaluwarsa', body: 'Tenggat persetujuan ongkir terlewat. Rincian pengiriman akan diperbarui.', linkType: 'SHIPMENT', linkId: c.id })),
+      ...(c.method === 'METODE_1' ? [{ accountId: c.donor_account_id, title: 'Ongkir belum disetujui', body: 'Organisasi tidak menyetujui ongkir sebelum tenggat. Mohon perbarui rincian pengiriman.', linkType: 'SHIPMENT', linkId: c.id, whatsapp: true }] : []),
+    ]);
+    return true;
   }
 
   async cancel(actor: Actor, id: string, reasonCode: string, requestId: string) {
