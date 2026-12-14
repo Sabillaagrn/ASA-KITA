@@ -29,6 +29,7 @@ export async function createApp(env: Env, opts: { logger?: boolean } = {}): Prom
     exposedHeaders: ['X-Request-Id', 'Retry-After', 'Idempotent-Replayed'],
   });
   app.useBodyParser('json', { limit: '256kb' });
+  app.useBodyParser('raw', { type: ['image/jpeg', 'image/png', 'application/pdf', 'application/octet-stream'], limit: '5mb' });
   app.setGlobalPrefix(API_PREFIX);
   app.useGlobalPipes(
     new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true, transformOptions: { enableImplicitConversion: false } }),

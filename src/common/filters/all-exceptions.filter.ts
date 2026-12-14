@@ -44,6 +44,13 @@ export class AllExceptionsFilter implements ExceptionFilter {
     if (e instanceof AppError) {
       return { status: e.status, body: { code: e.code, message: e.message, details: e.details ?? null }, headers: e.headers };
     }
+    const bp = e as { type?: string };
+    if (bp?.type === 'entity.too.large') {
+      return { status: 413, body: { code: 'PAYLOAD_TOO_LARGE', message: ERROR_CATALOG.PAYLOAD_TOO_LARGE.message, details: null } };
+    }
+    if (bp?.type === 'entity.parse.failed') {
+      return { status: 400, body: { code: 'VALIDATION_ERROR', message: 'Body JSON tidak valid.', details: null } };
+    }
     if (e instanceof ThrottlerException) {
       return { status: 429, body: { code: 'RATE_LIMITED', message: ERROR_CATALOG.RATE_LIMITED.message, details: null }, headers: { 'Retry-After': '60' } };
     }
