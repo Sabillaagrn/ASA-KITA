@@ -1,6 +1,9 @@
 import { AdminModule } from './admin/admin.module';
 import { AidRequestsModule } from './aid-requests/aid-requests.module';
 import { MasterDataModule } from './master-data/master-data.module';
+import { DonationsModule } from './donations/donations.module';
+import { MatchingModule } from './matching/matching.module';
+import { ShipmentsModule } from './shipments/shipments.module';
 import { DomainModule } from './domain/domain.module';
 import { DonorsModule } from './donors/donors.module';
 import { FilesModule } from './files/files.module';
@@ -9,4 +12,4 @@ import { OrganizationsModule } from './organizations/organizations.module';
 import { VerificationModule } from './verification/verification.module';
 
 // Daftar modul fitur bisnis. Ditambah per fase implementasi.
-export const FEATURE_MODULES: any[] = [DomainModule, AdminModule, DonorsModule, FilesModule, OrganizationsModule, MatchingCoreModule, VerificationModule, MasterDataModule, AidRequestsModule];
+export const FEATURE_MODULES: any[] = [DomainModule, AdminModule, DonorsModule, FilesModule, OrganizationsModule, MatchingCoreModule, VerificationModule, MasterDataModule, AidRequestsModule, DonationsModule, MatchingModule, ShipmentsModule];
