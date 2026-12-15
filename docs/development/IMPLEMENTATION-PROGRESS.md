@@ -39,7 +39,7 @@ Status per 2026-12-15 00:42 WIB, branch `feature/testing-seed`. Dokumen ini hany
 - Worker pg-boss: `match.expire`, `quote.expire`, `food.expire`, `invite.expire`, `account.erase`, `outbox.dispatch`, `retention.run`, `audit.verify`.
 - Seed DUMMY. Konfigurasi Jest unit/integration/e2e.
 - Dockerfile, docker-compose, CI (tanpa deploy), OpenAPI generate/lint, mock server, check-secrets.
-- Dokumentasi: README, CONTRIBUTING, CHANGELOG, docs/api/*, docs/development/*, docs/architecture/decisions.md, SKPL v0.3 (**DRAF, menunggu evaluasi PM**).
+- Dokumentasi: README, CONTRIBUTING, CHANGELOG, docs/api/*, docs/development/*, docs/architecture/decisions.md, SKPL v0.3 (**final, disetujui Tim Proyek ASA KITA 15 Des 2026**).
 
 ## Belum ada
 Detail ada di `docs/api/frontend-api-status.md` dan `docs/architecture/decisions.md` KI-07.

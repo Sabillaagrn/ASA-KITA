@@ -94,7 +94,7 @@ docs/                            # api/, architecture/, development/, requiremen
 |---|---|
 | Kontrak API (dihasilkan dari kode) | [docs/api/openapi.yaml](docs/api/openapi.yaml), [matriks endpoint](docs/api/api-endpoint-matrix.md), [katalog error](docs/api/api-error-catalog.md) |
 | Integrasi FE | [panduan](docs/api/panduan-integrasi-frontend.md), [status per endpoint](docs/api/frontend-api-status.md), [contoh alur](docs/api/api-flow-examples.md), [changelog API](docs/api/api-changelog.md) |
-| Kebutuhan | [SKPL v0.3 (DRAF, menunggu evaluasi PM)](docs/requirements/SKPL-ASA-KITA-v0.3.md), sumber: [SKPL v0.2](docs/source/skpl-v0.2-asa-kita.md) |
+| Kebutuhan | [SKPL v0.3 (final, acuan resmi)](docs/requirements/SKPL-ASA-KITA-v0.3.md); versi sebelumnya: [SKPL v0.2](docs/source/skpl-v0.2-asa-kita.md) |
 | Arsitektur | [keputusan implementasi](docs/architecture/decisions.md), rancangan: `docs/source/task-04-*.md` |
 | Pengembangan | [setup](docs/development/development-setup.md), [git](docs/development/git-workflow.md), [database](docs/development/database-guide.md), [testing](docs/development/testing-guide.md), [backup](docs/development/backup-restore.md), [deployment](docs/development/deployment-guide.md), [keamanan](docs/development/security-checklist.md) |
 
