@@ -36,7 +36,7 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/). Versi
   - Dockerfile multi-stage, docker-compose PG16;
   - CI GitHub Actions tanpa deploy;
   - OpenAPI generate + lint, mock server, check-secrets.
-- Dokumentasi: README, docs/api, docs/development, docs/architecture/decisions.md, dan SKPL v0.3 (DRAF).
+- Dokumentasi: README, docs/api, docs/development, docs/architecture/decisions.md, dan SKPL v0.3 (final, disetujui Tim Proyek ASA KITA 15 Des 2026; dokumen utuh 17 bagian).
 
 ### Diperbaiki
 - `sDisplay` memakai half-up (`roundHalfUp`), bukan `Math.round`.
