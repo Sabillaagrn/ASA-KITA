@@ -287,6 +287,34 @@ export class MatchingService {
     });
   }
 
+  async adminMatches(status: string) {
+    const rows = await this.db
+      .selectFrom('matches')
+      .innerJoin('donations', 'donations.id', 'matches.donation_id')
+      .innerJoin('catalog_items', 'catalog_items.id', 'donations.catalog_item_id')
+      .innerJoin('aid_requests', 'aid_requests.id', 'matches.aid_request_id')
+      .innerJoin('organizations', 'organizations.id', 'aid_requests.organization_id')
+      .innerJoin('districts', 'districts.id', 'organizations.district_id')
+      .select(['matches.id', 'matches.status', 'matches.qty_allocated', 'matches.response_deadline', 'matches.created_at', 'matches.donor_label', 'matches.donation_id', 'matches.aid_request_id', 'catalog_items.name as item_name', 'catalog_items.unit', 'organizations.name as org_name', 'districts.name as district'])
+      .where('matches.status', '=', status as never)
+      .orderBy('matches.created_at', 'desc')
+      .limit(100)
+      .execute();
+    return rows.map((r) => ({
+      matchId: r.id,
+      status: r.status,
+      item: { name: r.item_name, unit: r.unit },
+      qtyAllocated: r.qty_allocated,
+      organizationName: r.org_name,
+      districtName: r.district,
+      donorLabel: r.donor_label,
+      donationId: r.donation_id,
+      aidRequestId: r.aid_request_id,
+      responseDeadline: r.response_deadline,
+      createdAt: r.created_at,
+    }));
+  }
+
   async adminCancel(actor: Actor, matchId: string, reason: string, requestId: string) {
     return this.database.transaction(async (tx) => {
       const m = await tx.selectFrom('matches').select(['status']).where('id', '=', matchId).executeTakeFirst();

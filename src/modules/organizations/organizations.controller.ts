@@ -117,6 +117,13 @@ export class InvitationsController {
     return this.orgs.acceptInvitation(actor, token, rid);
   }
 
+  @Get('admin/organizations/:id/members')
+  @Auth({ role: 'ADMIN' })
+  @ApiDoc({ summary: 'Organisasi + daftar CP untuk Admin (tanpa No. WA)', description: 'Dipakai untuk memilih CP Operasional TERVERIFIKASI saat Admin mengalihkan CP Utama yang tidak aktif. `accountStatus` menunjukkan apakah akun CP Utama masih AKTIF.', access: 'admin', requirements: ['FR-119'], example: { id: ORG_ID, name: 'Posko Peduli RW 05 Cibiru', status: 'TERVERIFIKASI', districtName: 'Cibiru', members: [{ membershipId: '0193…b2', name: 'Siti Rahmawati', role: 'PRIMARY', status: 'TERVERIFIKASI', positionTitle: 'Ketua Posko', accountStatus: 'AKTIF' }] }, errors: ['NOT_FOUND'] })
+  adminMembers(@Param('id', ParseUUIDPipe) id: string) {
+    return this.orgs.adminMembers(id);
+  }
+
   @Post('admin/organizations/:id/primary-transfer')
   @HttpCode(200)
   @Auth({ role: 'ADMIN', freshStepUp: true })
