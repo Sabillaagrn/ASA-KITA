@@ -1,6 +1,6 @@
 import { Controller, Get, Header, Injectable, Module, Query } from '@nestjs/common';
-import { ApiProperty, ApiPropertyOptional, ApiTags } from '@nestjs/swagger';
-import { IsOptional, IsUUID, Matches } from 'class-validator';
+import { ApiPropertyOptional, ApiTags } from '@nestjs/swagger';
+import { IsOptional, IsString, IsUUID, Length, Matches } from 'class-validator';
 import { sql } from 'kysely';
 import { ApiDoc } from '../../common/decorators/api-doc.decorator';
 import { Auth, Public } from '../../common/decorators/auth.decorator';
@@ -20,7 +20,9 @@ export class MetricsQuery {
 }
 
 export class SearchQuery {
-  @ApiProperty({ description: 'ID tepat (UUID) pengajuan/hibah/organisasi/matching/pengiriman/banding/laporan' }) @IsUUID() id: string;
+  @ApiPropertyOptional({ description: 'ID tepat (UUID) pengajuan/hibah/organisasi/matching/pengiriman/banding/laporan → satu objek' }) @IsOptional() @IsUUID() id?: string;
+  @ApiPropertyOptional({ description: 'Kode pendek yang tampil di aplikasi (#PENG-B0F5, akhiran ID), UUID, atau potongan nama organisasi → daftar ≤ 20', example: '#PENG-B0F5' })
+  @IsOptional() @IsString() @Length(3, 80) q?: string;
 }
 
 /** Dasbor publik (FR-055, §10.5), KPI Admin (FR-030), pencarian ID (FR-077). */
@@ -140,6 +142,57 @@ export class ReportingService {
     };
   }
 
+  /** Cari objek admin dari UUID, kode pendek (#PENG-B0F5 → akhiran "b0f5"), atau nama organisasi. */
+  async lookup(raw: string) {
+    const PREFIX: Record<string, string> = { PENG: 'PENGAJUAN', HIB: 'HIBAH', ORG: 'ORGANISASI', MTCH: 'MATCHING', BND: 'BANDING', CP: 'CP', DON: 'DONATUR', AKN: 'DONATUR', KRM: 'PENGIRIMAN', SHP: 'PENGIRIMAN' };
+    const q = raw.trim().replace(/^#/, '');
+    const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(q) ? q.toLowerCase() : null;
+    const m = /^([A-Za-z]+)-([0-9a-fA-F]{4,32})$/.exec(q);
+    const only = m ? PREFIX[m[1].toUpperCase()] : undefined;
+    const hex = uuid ? null : m ? m[2].toLowerCase() : /^[0-9a-f]{4,32}$/i.test(q) ? q.toLowerCase() : null;
+    if (!uuid && !hex && q.length < 3) return [];
+    const idMatch = (col: string) => (uuid ? sql<boolean>`${sql.ref(col)} = ${uuid}::uuid` : hex ? sql<boolean>`${sql.ref(col)}::text like ${'%' + hex}` : sql<boolean>`false`);
+    const want = (t: string) => !only || only === t;
+    type Hit = { type: string; id: string; label: string; status: string; createdAt: Date };
+    const hits: Hit[] = [];
+    const L = 20;
+    if (want('PENGAJUAN') && (uuid || hex)) {
+      const r = await this.db.selectFrom('aid_requests').innerJoin('organizations', 'organizations.id', 'aid_requests.organization_id').innerJoin('catalog_items', 'catalog_items.id', 'aid_requests.catalog_item_id').select(['aid_requests.id', 'aid_requests.status', 'aid_requests.created_at', 'catalog_items.name as item', 'organizations.name as org']).where(idMatch('aid_requests.id')).limit(L).execute();
+      hits.push(...r.map((x) => ({ type: 'PENGAJUAN', id: x.id, label: `${x.item} · ${x.org}`, status: x.status, createdAt: x.created_at })));
+    }
+    if (want('HIBAH') && (uuid || hex)) {
+      const r = await this.db.selectFrom('donations').innerJoin('catalog_items', 'catalog_items.id', 'donations.catalog_item_id').select(['donations.id', 'donations.status', 'donations.created_at', 'donations.qty_total', 'catalog_items.name as item', 'catalog_items.unit']).where(idMatch('donations.id')).limit(L).execute();
+      hits.push(...r.map((x) => ({ type: 'HIBAH', id: x.id, label: `${x.item} · ${x.qty_total} ${x.unit}`, status: x.status, createdAt: x.created_at })));
+    }
+    if (want('ORGANISASI')) {
+      let oq = this.db.selectFrom('organizations').select(['id', 'name', 'status', 'created_at']);
+      oq = uuid || hex ? oq.where(idMatch('organizations.id')) : oq.where('name', 'ilike', `%${q.replace(/[%_\\]/g, '')}%`);
+      const r = await oq.limit(L).execute();
+      hits.push(...r.map((x) => ({ type: 'ORGANISASI', id: x.id, label: x.name, status: x.status, createdAt: x.created_at })));
+    }
+    if (want('MATCHING') && (uuid || hex)) {
+      const r = await this.db.selectFrom('matches').innerJoin('donations', 'donations.id', 'matches.donation_id').innerJoin('catalog_items', 'catalog_items.id', 'donations.catalog_item_id').select(['matches.id', 'matches.status', 'matches.created_at', 'matches.qty_allocated', 'catalog_items.name as item']).where(idMatch('matches.id')).limit(L).execute();
+      hits.push(...r.map((x) => ({ type: 'MATCHING', id: x.id, label: `${x.item} · ${x.qty_allocated}`, status: x.status, createdAt: x.created_at })));
+    }
+    if (want('PENGIRIMAN') && (uuid || hex)) {
+      const r = await this.db.selectFrom('shipments').innerJoin('matches', 'matches.id', 'shipments.match_id').innerJoin('donations', 'donations.id', 'matches.donation_id').innerJoin('catalog_items', 'catalog_items.id', 'donations.catalog_item_id').select(['shipments.id', 'shipments.status', 'shipments.created_at', 'catalog_items.name as item']).where(idMatch('shipments.id')).limit(L).execute();
+      hits.push(...r.map((x) => ({ type: 'PENGIRIMAN', id: x.id, label: x.item, status: x.status, createdAt: x.created_at })));
+    }
+    if (want('BANDING') && (uuid || hex)) {
+      const r = await this.db.selectFrom('appeals').select(['id', 'status', 'type', 'created_at']).where(idMatch('appeals.id')).limit(L).execute();
+      hits.push(...r.map((x) => ({ type: 'BANDING', id: x.id, label: String(x.type), status: x.status, createdAt: x.created_at })));
+    }
+    if (want('CP') && (uuid || hex)) {
+      const r = await this.db.selectFrom('cp_memberships').innerJoin('organizations', 'organizations.id', 'cp_memberships.organization_id').leftJoin('accounts', 'accounts.id', 'cp_memberships.account_id').select(['cp_memberships.id', 'cp_memberships.status', 'cp_memberships.created_at', 'accounts.name', 'organizations.name as org']).where(idMatch('cp_memberships.id')).limit(L).execute();
+      hits.push(...r.map((x) => ({ type: 'CP', id: x.id, label: `${x.name ?? 'Undangan'} · ${x.org}`, status: x.status, createdAt: x.created_at })));
+    }
+    if (want('DONATUR') && (uuid || hex)) {
+      const r = await this.db.selectFrom('donor_profiles').innerJoin('accounts', 'accounts.id', 'donor_profiles.account_id').select(['donor_profiles.account_id as id', 'donor_profiles.verification_status as status', 'accounts.created_at', 'accounts.name']).where(idMatch('donor_profiles.account_id')).limit(L).execute();
+      hits.push(...r.map((x) => ({ type: 'DONATUR', id: x.id, label: x.name, status: x.status, createdAt: x.created_at })));
+    }
+    return hits.sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt)).slice(0, L);
+  }
+
   async search(id: string) {
     const probes: [string, () => Promise<{ id: string; status: string } | undefined>][] = [
       ['PENGAJUAN', () => this.db.selectFrom('aid_requests').select(['id', 'status']).where('id', '=', id).executeTakeFirst()],
@@ -170,7 +223,7 @@ export class ReportingController {
     summary: 'Dasbor publik: penyaluran SELESAI, per kategori, per kecamatan, rasio tepat sasaran, median waktu ke matching',
     description: 'Rumus §10.5. Sel dengan < 5 transaksi tampil `"<5"` (juga rasio & median bila basisnya < 5). Di-cache 1 jam per bulan. Nama organisasi TIDAK ditampilkan (persetujuan organisasi belum dimodelkan).',
     access: 'publik', implStatus: 'partial', requirements: ['FR-055', 'RD-19'],
-    example: { generatedAt: '2026-12-14T08:00:00.000Z', minCell: 5, completedShipments: 12, byCategory: [{ category: 'Perlengkapan tidur', completed: 7 }, { category: 'Makanan siap saji', completed: '<5' }], byDistrict: [{ districtId: 'DEV-CIBIRU', districtName: 'Cibiru (DUMMY)', completed: '<5' }], month: { month: '2026-12', completed: 6, onTargetRatio: '0.833', medianHoursToMatch: '20.5' }, organizationNames: 'not-implemented' },
+    example: { generatedAt: '2026-12-14T08:00:00.000Z', minCell: 5, completedShipments: 12, byCategory: [{ category: 'Perlengkapan tidur', completed: 7 }, { category: 'Makanan siap saji', completed: '<5' }], byDistrict: [{ districtId: 'DEV-CIBIRU', districtName: 'Cibiru', completed: '<5' }], month: { month: '2026-12', completed: 6, onTargetRatio: '0.833', medianHoursToMatch: '20.5' }, organizationNames: 'not-implemented' },
   })
   metrics(@Query() q: MetricsQuery) {
     return this.svc.publicMetrics(q.month);
@@ -185,10 +238,11 @@ export class ReportingController {
 
   @Get('admin/search')
   @Auth({ role: 'ADMIN' })
-  @ApiDoc({ summary: 'Pencarian ID tepat', description: 'Hanya ID tepat (UUID); tidak ada pencarian teks bebas.', access: 'admin', requirements: ['FR-077'], example: { type: 'PENGAJUAN', id: '0193b7c2-0000-7000-8000-0000000000a1', status: 'TERVERIFIKASI' }, errors: ['NOT_FOUND'] })
+  @ApiDoc({ summary: 'Pencarian ID (tepat via `id`, atau kode pendek/nama organisasi via `q`)', description: '`id` = UUID tepat → satu objek `{type,id,status}` (404 bila tidak ada). `q` = kode pendek yang tampil di aplikasi (#PENG-xxxx, #HIB-, #ORG-, #MTCH-, #BND-, #CP-, #DON-; pencocokan akhiran ID), UUID, atau potongan nama organisasi → daftar ≤ 20 `{type,id,label,status,createdAt}`. Nama orang (Donatur/CP) tidak dicari.', access: 'admin', requirements: ['FR-077'], example: { type: 'PENGAJUAN', id: '0193b7c2-0000-7000-8000-0000000000a1', status: 'TERVERIFIKASI' }, errors: ['NOT_FOUND', 'VALIDATION_ERROR'] })
   search(@Query() q: SearchQuery) {
-    if (!q.id) throw new AppError('VALIDATION_ERROR');
-    return this.svc.search(q.id);
+    if (q.id) return this.svc.search(q.id);
+    if (q.q) return this.svc.lookup(q.q);
+    throw new AppError('VALIDATION_ERROR');
   }
 }
 

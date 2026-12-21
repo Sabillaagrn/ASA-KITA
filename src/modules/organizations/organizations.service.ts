@@ -350,6 +350,26 @@ export class OrganizationsService {
     return this.database.transaction(async (tx) => this.doTransfer(tx, actor.membership!.organizationId, targetMembershipId, auditActorOf(actor), requestId));
   }
 
+  async adminMembers(orgId: string) {
+    const o = await this.db.selectFrom('organizations').innerJoin('districts', 'districts.id', 'organizations.district_id').select(['organizations.id', 'organizations.name', 'organizations.status', 'districts.name as district']).where('organizations.id', '=', orgId).executeTakeFirst();
+    if (!o) throw notFound('Organisasi');
+    const members = await this.db
+      .selectFrom('cp_memberships')
+      .leftJoin('accounts', 'accounts.id', 'cp_memberships.account_id')
+      .select(['cp_memberships.id', 'cp_memberships.role', 'cp_memberships.status', 'cp_memberships.position_title', 'accounts.name', 'accounts.status as account_status'])
+      .where('cp_memberships.organization_id', '=', orgId)
+      .where('cp_memberships.status', '<>', 'NONAKTIF')
+      .orderBy('cp_memberships.created_at')
+      .execute();
+    return {
+      id: o.id,
+      name: o.name,
+      status: o.status,
+      districtName: o.district,
+      members: members.map((m) => ({ membershipId: m.id, name: m.name ?? '(undangan belum diterima)', role: m.role, status: m.status, positionTitle: m.position_title, accountStatus: m.account_status })),
+    };
+  }
+
   async adminTransferPrimary(actor: Actor, orgId: string, targetMembershipId: string, reason: string, requestId: string) {
     return this.database.transaction(async (tx) => {
       await assertNoConflict(tx, actor.accountId, [{ type: 'ORGANISASI', id: orgId }]);

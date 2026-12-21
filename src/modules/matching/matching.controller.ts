@@ -1,10 +1,10 @@
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { ApiDoc } from '../../common/decorators/api-doc.decorator';
 import { Auth, CurrentActor, RequestId } from '../../common/decorators/auth.decorator';
 import type { Actor } from '../../common/request-context';
 import type { BusinessParams } from '../platform/business-config.service';
-import { ApproveMatchDto, CandidateRunDto, CreateConfigDto, CreateMatchDto, ReasonTextDto, RejectMatchDto, ScoreReplayDto } from './matching.dto';
+import { AdminMatchesQuery, ApproveMatchDto, CandidateRunDto, CreateConfigDto, CreateMatchDto, ReasonTextDto, RejectMatchDto, ScoreReplayDto } from './matching.dto';
 import { MatchingService } from './matching.service';
 
 const ID = '0193b7c2-0000-7000-8000-0000000000f1';
@@ -42,6 +42,13 @@ export class MatchingController {
   @ApiDoc({ summary: 'Buat matching dari hasil kandidat (≤ 15 menit), CK-MAT wajib lolos', description: 'Alokasi ganda dicegah oleh kunci baris (donations → aid_requests) dan indeks unik parsial matches_one_active_per_donation/request. Permintaan paralel kedua mendapat 409 ACTIVE_MATCH_EXISTS.', access: 'admin (tanpa konflik kepentingan)', status: 201, idempotent: true, requirements: ['FR-066', 'FR-103', 'FR-111', 'T-MAT-01', 'T-REQ-05', 'T-ITM-05', 'I-1'], example: { matchId: ID, status: 'DICOCOKKAN', qtyAllocated: 20, chosenRank: 1, responseDeadline: '2026-12-17T08:00:00.000Z' }, errors: ['ACTIVE_MATCH_EXISTS', 'CANDIDATE_RUN_STALE', 'CHECKLIST_INCOMPLETE', 'CONFLICT_OF_INTEREST', 'VERSION_CONFLICT', 'BUSINESS_RULE_VIOLATION'] })
   createMatch(@CurrentActor() actor: Actor, @Body() dto: CreateMatchDto, @RequestId() rid: string) {
     return this.svc.createMatch(actor, dto, rid);
+  }
+
+  @Get('admin/matches')
+  @Auth({ role: 'ADMIN' })
+  @ApiDoc({ summary: 'Daftar matching per status (default DICOCOKKAN = menunggu jawaban Donatur)', access: 'admin', requirements: ['T-MAT-06'], example: [{ matchId: ID, status: 'DICOCOKKAN', item: { name: 'Selimut', unit: 'lembar' }, qtyAllocated: 20, organizationName: 'Posko Peduli RW 05 Cibiru', districtName: 'Cibiru', donorLabel: 'Budi S.', donationId: ID, aidRequestId: ID, responseDeadline: '2026-12-17T08:00:00.000Z', createdAt: '2026-12-15T08:00:00.000Z' }] })
+  adminMatches(@Query() q: AdminMatchesQuery) {
+    return this.svc.adminMatches(q.status ?? 'DICOCOKKAN');
   }
 
   @Post('admin/matches/:id/cancel')
