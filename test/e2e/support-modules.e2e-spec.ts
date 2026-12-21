@@ -298,7 +298,7 @@ describe('Modul pendukung (e2e)', () => {
       expect(r.status).toBe(200);
       expect(r.headers['cache-control']).toBe('public, max-age=3600');
       expect(r.body.data).toMatchObject({ minCell: 5, completedShipments: '<5', month: { completed: '<5', onTargetRatio: '<5', medianHoursToMatch: '<5' } });
-      expect(r.body.data.byDistrict).toEqual([{ districtId: 'DEV-CIBIRU', districtName: 'Cibiru (DUMMY)', completed: '<5' }]);
+      expect(r.body.data.byDistrict).toEqual([{ districtId: 'DEV-CIBIRU', districtName: 'Cibiru', completed: '<5' }]);
       expect(JSON.stringify(r.body)).not.toContain('Posko Pendukung');
       expect((await api.call('get', '/public/metrics?month=2026-13', null)).status).toBe(400);
     });
