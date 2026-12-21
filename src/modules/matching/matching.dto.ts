@@ -22,6 +22,13 @@ export class CreateMatchDto {
   @ApiProperty({ type: [MatchChecklistItem] }) @IsArray() @ArrayMaxSize(10) @ValidateNested({ each: true }) @Type(() => MatchChecklistItem) checklist: MatchChecklistItem[];
 }
 
+export const MATCH_STATUSES = ['DICOCOKKAN', 'DISETUJUI_DONATUR', 'DITOLAK_DONATUR', 'KEDALUWARSA', 'DIBATALKAN', 'TUNTAS'] as const;
+
+export class AdminMatchesQuery {
+  @ApiPropertyOptional({ enum: MATCH_STATUSES, default: 'DICOCOKKAN' }) @IsOptional() @IsIn(MATCH_STATUSES as unknown as string[])
+  status?: string;
+}
+
 export class ReasonTextDto {
   @ApiProperty({ example: 'Organisasi melaporkan kebutuhan sudah terpenuhi pihak lain.' }) @IsString() @Length(5, 500) reason: string;
 }

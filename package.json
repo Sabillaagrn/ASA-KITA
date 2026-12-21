@@ -75,6 +75,7 @@
     "migration:prod": "node dist/scripts/migrate.js latest",
     "db:types": "kysely-codegen --dialect postgres --out-file src/database/db.types.ts --exclude-pattern schema_migrations --numeric-parser string",
     "seed": "ts-node --transpile-only scripts/seed.ts",
+    "seed:refresh": "ts-node --transpile-only scripts/seed-refresh.ts",
     "admin:bootstrap": "ts-node --transpile-only scripts/bootstrap-admin.ts",
     "openapi:generate": "ts-node --transpile-only scripts/generate-openapi.ts && redocly bundle docs/api/openapi.json -o docs/api/openapi.yaml && node scripts/generate-endpoint-matrix.js",
     "openapi:lint": "redocly lint docs/api/openapi.yaml --config redocly.yaml",
