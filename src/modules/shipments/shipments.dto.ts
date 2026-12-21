@@ -80,6 +80,10 @@ export class CompleteDto {
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(300) note?: string;
 }
 
+export class ReplaceProofDto {
+  @ApiProperty({ description: 'Berkas pengganti (jenis sama, milik Anda, sudah diunggah)' }) @IsUUID() newFileId: string;
+}
+
 export class ReuploadDto {
   @ApiProperty() @IsUUID() fileId: string;
   @ApiProperty({ example: 'Foto memperlihatkan wajah penerima; mohon unggah ulang.' }) @IsString() @Length(5, 300) reason: string;
