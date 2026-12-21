@@ -61,6 +61,21 @@ export class ShipmentsService {
     return row as Ctx;
   }
 
+  /** Daftar pengiriman untuk Admin (antrean kerja tahap 5–6). Hanya ringkasan; detail lewat GET /shipments/:id. */
+  async adminList(status?: string) {
+    let q = this.db
+      .selectFrom('shipments')
+      .innerJoin('matches', 'matches.id', 'shipments.match_id')
+      .innerJoin('donations', 'donations.id', 'matches.donation_id')
+      .innerJoin('catalog_items', 'catalog_items.id', 'donations.catalog_item_id')
+      .innerJoin('aid_requests', 'aid_requests.id', 'matches.aid_request_id')
+      .innerJoin('organizations', 'organizations.id', 'aid_requests.organization_id')
+      .select(['shipments.id', 'shipments.status', 'shipments.method', 'shipments.updated_at', 'shipments.created_at', 'matches.qty_allocated', 'matches.donor_label', 'catalog_items.name as item_name', 'catalog_items.unit', 'organizations.name as org_name']);
+    if (status) q = q.where('shipments.status', '=', status as ShipmentStatus);
+    const rows = await q.orderBy('shipments.updated_at', 'desc').limit(100).execute();
+    return rows.map((r) => ({ id: r.id, status: r.status, method: r.method, item: { name: r.item_name, unit: r.unit, qtyAllocated: r.qty_allocated }, organizationName: r.org_name, donorLabel: r.donor_label ?? 'Donatur', updatedAt: r.updated_at, createdAt: r.created_at }));
+  }
+
   private audienceOf(actor: Actor, c: Ctx): Audience {
     if (actor.activeRole === 'ADMIN') return 'ADMIN';
     if (actor.activeRole === 'DONATUR' && c.donor_account_id === actor.accountId) return 'DONOR';
@@ -150,13 +165,15 @@ export class ShipmentsService {
     };
     if (aud === 'CP') {
       // FR-136: CpShipmentView TIDAK memuat identitas, kontak, alamat jemput, atau ID akun Donatur.
-      return { ...base, donor: { label: c.donor_label ?? 'Donatur' }, courier: { name: s.courier_name, trackingNo: s.tracking_no, bookingRef: s.booking_ref, bookedBy: s.booked_by } };
+      return { ...base, proofRequests: await this.pendingProofRequests(id, 'BUKTI_TERIMA'), donor: { label: c.donor_label ?? 'Donatur' }, courier: { name: s.courier_name, trackingNo: s.tracking_no, bookingRef: s.booking_ref, bookedBy: s.booked_by } };
     }
     const org = await this.db.selectFrom('organizations').innerJoin('org_categories', 'org_categories.code', 'organizations.category_code').innerJoin('districts', 'districts.id', 'organizations.district_id').select(['organizations.name', 'organizations.address_line', 'org_categories.label', 'districts.name as district']).where('organizations.id', '=', c.organization_id).executeTakeFirstOrThrow();
     const recipient = c.method === 'METODE_1' || aud === 'ADMIN' ? { organizationName: org.name, deliveryAddress: org.address_line, category: org.label, districtName: org.district } : { category: org.label, districtName: org.district };
     const common = { ...base, recipient, quotes: quotes.map(fmtQuote), courier: { name: s.courier_name, trackingNo: s.tracking_no, bookingRef: s.booking_ref, bookedBy: s.booked_by, m1Mode: s.m1_mode, feeToOrg: s.fee_to_org, feeDeclarationAt: s.fee_declaration_at } };
-    if (aud === 'DONOR') return { ...common, donationId: c.donation_id, matchId: c.match_id };
-    return { ...common, donationId: c.donation_id, matchId: c.match_id, aidRequestId: c.aid_request_id, organizationId: c.organization_id, actualFee: s.actual_fee === null ? null : Number(s.actual_fee), courierContact: this.crypto.decrypt(s.courier_contact_enc), paidAmountReported: s.paid_amount_reported === null ? null : Number(s.paid_amount_reported) };
+    if (aud === 'DONOR') return { ...common, proofRequests: await this.pendingProofRequests(id, 'BUKTI_KIRIM', actor.accountId), donationId: c.donation_id, matchId: c.match_id };
+    // FR-048: Admin melihat daftar bukti untuk memeriksa / meminta unggah ulang.
+    const proofs = await this.db.selectFrom('shipment_proofs').innerJoin('files', 'files.id', 'shipment_proofs.file_id').select(['files.id', 'shipment_proofs.kind', 'files.content_type', 'files.status', 'files.created_at', 'shipment_proofs.reupload_requested_at', 'shipment_proofs.reupload_reason', 'shipment_proofs.replaced_by_file_id', 'shipment_proofs.replaced_at']).where('shipment_proofs.shipment_id', '=', id).orderBy('files.created_at').execute();
+    return { ...common, proofs: proofs.map((f) => ({ fileId: f.id, kind: f.kind, contentType: f.content_type, status: f.status, uploadedAt: f.created_at, reuploadRequestedAt: f.reupload_requested_at, reuploadReason: f.reupload_reason, replacedByFileId: f.replaced_by_file_id, replacedAt: f.replaced_at })), donationId: c.donation_id, matchId: c.match_id, aidRequestId: c.aid_request_id, organizationId: c.organization_id, actualFee: s.actual_fee === null ? null : Number(s.actual_fee), courierContact: this.crypto.decrypt(s.courier_contact_enc), paidAmountReported: s.paid_amount_reported === null ? null : Number(s.paid_amount_reported) };
   }
 
   // ------------------------------------------------------------------ Metode 1 (FR-091)
@@ -557,11 +574,53 @@ export class ShipmentsService {
     });
   }
 
+  /** Bukti yang sedang diminta unggah ulang dan belum diganti (untuk CP: bukti terima; untuk Donatur: bukti kirim miliknya). */
+  private async pendingProofRequests(shipmentId: string, kind: 'BUKTI_KIRIM' | 'BUKTI_TERIMA', ownerAccountId?: string) {
+    let q = this.db
+      .selectFrom('shipment_proofs')
+      .innerJoin('files', 'files.id', 'shipment_proofs.file_id')
+      .select(['shipment_proofs.file_id', 'shipment_proofs.kind', 'shipment_proofs.reupload_reason', 'shipment_proofs.reupload_requested_at'])
+      .where('shipment_proofs.shipment_id', '=', shipmentId)
+      .where('shipment_proofs.kind', '=', kind)
+      .where('shipment_proofs.reupload_requested_at', 'is not', null)
+      .where('shipment_proofs.replaced_by_file_id', 'is', null);
+    if (ownerAccountId) q = q.where('files.owner_account_id', '=', ownerAccountId);
+    const rows = await q.orderBy('shipment_proofs.reupload_requested_at').execute();
+    return rows.map((r) => ({ fileId: r.file_id, kind: r.kind, reason: r.reupload_reason, requestedAt: r.reupload_requested_at }));
+  }
+
+  async replaceProof(actor: Actor, id: string, oldFileId: string, newFileId: string, requestId: string) {
+    return this.database.transaction(async (tx) => {
+      const c = await this.ctx(tx, id);
+      const aud = this.audienceOf(actor, c);
+      const p = await tx.selectFrom('shipment_proofs').innerJoin('files', 'files.id', 'shipment_proofs.file_id').select(['shipment_proofs.kind', 'shipment_proofs.reupload_requested_at', 'shipment_proofs.replaced_by_file_id', 'files.owner_account_id']).where('shipment_proofs.shipment_id', '=', id).where('shipment_proofs.file_id', '=', oldFileId).forUpdate().executeTakeFirst();
+      if (!p) throw notFound('Bukti');
+      if (p.replaced_by_file_id) throw new AppError('TRANSITION_NOT_ALLOWED', 'Bukti ini sudah diganti.');
+      if (!p.reupload_requested_at) throw new AppError('TRANSITION_NOT_ALLOWED', 'Admin tidak meminta bukti ini diunggah ulang.');
+      const m = actor.membership;
+      const allowed =
+        p.kind === 'BUKTI_TERIMA'
+          ? aud === 'CP' && !!m && (m.role === 'PRIMARY' || m.permissions.includes('KELOLA_PENERIMAAN'))
+          : (aud === 'DONOR' || aud === 'ADMIN') && p.owner_account_id === actor.accountId;
+      if (!allowed) throw new AppError('PERMISSION_REQUIRED', p.kind === 'BUKTI_TERIMA' ? 'Perlu izin KELOLA_PENERIMAAN di organisasi penerima.' : 'Hanya pengunggah bukti kirim yang dapat menggantinya.');
+      if (newFileId === oldFileId) throw new AppError('VALIDATION_ERROR', 'Berkas pengganti harus berbeda.', [{ field: 'newFileId', message: 'sama dengan bukti lama' }]);
+      await this.files.assertAttachable(tx, actor.accountId, [newFileId], p.kind);
+      const now = this.clock.now();
+      await tx.insertInto('shipment_proofs').values({ shipment_id: id, file_id: newFileId, kind: p.kind }).execute();
+      await tx.updateTable('files').set({ subject_type: 'PENGIRIMAN', subject_id: id }).where('id', '=', newFileId).execute();
+      await tx.updateTable('shipment_proofs').set({ replaced_by_file_id: newFileId, replaced_at: now }).where('shipment_id', '=', id).where('file_id', '=', oldFileId).execute();
+      await this.audit.record(tx, { actor: this.who(actor), action: 'PROOF_REPLACED', objectType: 'SHIPMENT', objectId: c.id, reasonCode: p.kind, requestId });
+      return { id: c.id, oldFileId, newFileId, kind: p.kind, replacedAt: now };
+    });
+  }
+
   async reuploadRequest(actor: Actor, id: string, fileId: string, reason: string, requestId: string) {
     return this.database.transaction(async (tx) => {
       const c = await this.ctx(tx, id);
-      const f = await tx.selectFrom('shipment_proofs').innerJoin('files', 'files.id', 'shipment_proofs.file_id').select(['files.owner_account_id', 'shipment_proofs.kind']).where('shipment_id', '=', id).where('file_id', '=', fileId).executeTakeFirst();
+      const f = await tx.selectFrom('shipment_proofs').innerJoin('files', 'files.id', 'shipment_proofs.file_id').select(['files.owner_account_id', 'shipment_proofs.kind', 'shipment_proofs.replaced_by_file_id']).where('shipment_id', '=', id).where('file_id', '=', fileId).forUpdate().executeTakeFirst();
       if (!f) throw notFound('Bukti');
+      if (f.replaced_by_file_id) throw new AppError('TRANSITION_NOT_ALLOWED', 'Bukti ini sudah diganti; periksa bukti penggantinya.');
+      await tx.updateTable('shipment_proofs').set({ reupload_requested_at: this.clock.now(), reupload_reason: reason }).where('shipment_id', '=', id).where('file_id', '=', fileId).execute();
       await this.audit.record(tx, { actor: this.who(actor), action: 'PROOF_REUPLOAD_REQUESTED', objectType: 'SHIPMENT', objectId: c.id, reasonCode: f.kind, requestId, change: { freeText: { reason } } });
       await this.outbox.emit(tx, 'PROOF_REUPLOAD_REQUESTED', 'SHIPMENT', c.id, [{ accountId: f.owner_account_id, title: 'Mohon unggah ulang bukti', body: reason, linkType: 'SHIPMENT', linkId: c.id, whatsapp: true }]);
       return { id: c.id, fileId, requested: true };

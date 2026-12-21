@@ -730,6 +730,10 @@ export interface Sessions {
 export interface ShipmentProofs {
   file_id: string;
   kind: FileKind;
+  replaced_at: Timestamp | null;
+  replaced_by_file_id: string | null;
+  reupload_reason: string | null;
+  reupload_requested_at: Timestamp | null;
   shipment_id: string;
 }
 

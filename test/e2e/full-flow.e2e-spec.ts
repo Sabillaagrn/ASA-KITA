@@ -169,7 +169,7 @@ describe('Alur penuh hibah Metode 2 (e2e)', () => {
     expect(c).toMatchObject({ rank: 1, recommended: true, aidRequestId, allocationQty: 20, score: { sStored: '78.3', sDisplay: 78, u: 100, k: 93, l: 0, p: 100 } });
     expect(c.distanceKm).toMatch(/^\d+\.\d$/);
     // Kandidat untuk Admin tidak memuat nama organisasi (hanya kategori & kecamatan).
-    expect(c.organization).toEqual({ category: 'Dapur umum/Posko bencana', districtName: 'Cibiru (DUMMY)' });
+    expect(c.organization).toEqual({ category: 'Dapur umum/Posko bencana', districtName: 'Cibiru' });
   });
 
   it('7. Konkurensi: dua POST /admin/matches paralel untuk pasangan sama → tepat satu 201, satu 409', async () => {
@@ -186,6 +186,27 @@ describe('Alur penuh hibah Metode 2 (e2e)', () => {
     expect(st.status).toBe('DALAM_PROSES');
   });
 
+  it('7b. Admin: daftar matching menunggu Donatur, cari ID/kode pendek/nama, dan lihat CP organisasi', async () => {
+    const a = admins.admin1.token;
+    const list = await api.get('/admin/matches', a);
+    expect(list.status).toBe(200);
+    expect(list.body.data.find((m: { matchId: string }) => m.matchId === matchId)).toMatchObject({ status: 'DICOCOKKAN', qtyAllocated: 20, organizationName: 'Posko Peduli RW 05 Uji', aidRequestId, donationId });
+    const byCode = await api.get(`/admin/search?q=${encodeURIComponent('#PENG-' + aidRequestId.slice(-4).toUpperCase())}`, a);
+    expect(byCode.status).toBe(200);
+    expect(byCode.body.data.some((h: { type: string; id: string }) => h.type === 'PENGAJUAN' && h.id === aidRequestId)).toBe(true);
+    expect(byCode.body.data.every((h: { type: string }) => h.type === 'PENGAJUAN')).toBe(true);
+    const byUuid = await api.get(`/admin/search?q=${matchId}`, a);
+    expect(byUuid.body.data).toEqual([expect.objectContaining({ type: 'MATCHING', id: matchId, status: 'DICOCOKKAN' })]);
+    const byName = await api.get(`/admin/search?q=${encodeURIComponent('Peduli RW 05 Uji')}`, a);
+    expect(byName.body.data).toEqual(expect.arrayContaining([expect.objectContaining({ type: 'ORGANISASI', id: cp.orgId })]));
+    const members = await api.get(`/admin/organizations/${cp.orgId}/members`, a);
+    expect(members.status).toBe(200);
+    expect(members.body.data.members).toEqual([expect.objectContaining({ membershipId: cp.membershipId, role: 'PRIMARY', status: 'TERVERIFIKASI', accountStatus: 'AKTIF' })]);
+    expect(JSON.stringify(members.body)).not.toContain(cp.phone);
+    const notAdmin = await api.get('/admin/search?q=abcd', cp.token);
+    expect(notAdmin.status).toBe(403);
+  });
+
   it('8. Donatur melihat matching (tanpa nama organisasi) dan menyetujui Metode 2', async () => {
     const list = await api.get('/donor/matches', donor.token);
     expect(list.body.data[0]).toMatchObject({ matchId, status: 'DICOCOKKAN', qtyAllocated: 20, sDisplay: 78, recipient: { category: 'Dapur umum/Posko bencana' } });
@@ -193,7 +214,7 @@ describe('Alur penuh hibah Metode 2 (e2e)', () => {
     const r = await api.post(`/donor/matches/${matchId}/approve`, donor.token, { deliveryMethod: 'METODE_2' });
     expect(r.status).toBe(200);
     expect(r.body.data).toMatchObject({ status: 'DISETUJUI_DONATUR', deliveryMethod: 'METODE_2', shipment: { status: 'MENUNGGU_RINCIAN' } });
-    expect(r.body.data.recipient).toEqual({ category: 'Dapur umum/Posko bencana', districtName: 'Cibiru (DUMMY)' });
+    expect(r.body.data.recipient).toEqual({ category: 'Dapur umum/Posko bencana', districtName: 'Cibiru' });
     shipmentId = r.body.data.shipment.id;
     const again = await api.post(`/donor/matches/${matchId}/approve`, donor.token, { deliveryMethod: 'METODE_2' });
     expect(again.status).toBe(409);
@@ -201,7 +222,7 @@ describe('Alur penuh hibah Metode 2 (e2e)', () => {
   });
 
   it('9. Admin mengisi rincian Metode 2 → penawaran ongkir; jasa non-COD tidak boleh BAYAR_DI_TUJUAN', async () => {
-    const base = { courierServiceId: COURIER_IDS.KURIR_LOKAL_NON_COD, estimatedFee: 25000, pickupSchedule: new Date(Date.now() + 86_400_000).toISOString(), feeBreakdown: 'Ongkir kurir lokal 25.000 (DUMMY)' };
+    const base = { courierServiceId: COURIER_IDS.KURIR_LOKAL_NON_COD, estimatedFee: 25000, pickupSchedule: new Date(Date.now() + 86_400_000).toISOString(), feeBreakdown: 'Ongkir kurir lokal 25.000' };
     const cod = await api.put(`/admin/shipments/${shipmentId}/method2-details`, admins.admin1.token, { ...base, paymentMode: 'BAYAR_DI_TUJUAN' });
     expect(cod.status).toBe(400);
     const r = await api.put(`/admin/shipments/${shipmentId}/method2-details`, admins.admin1.token, { ...base, paymentMode: 'DIBAYAR_ORG_SAAT_PESAN' });
@@ -230,7 +251,7 @@ describe('Alur penuh hibah Metode 2 (e2e)', () => {
     expect(r.body.data.pendingQuote).toMatchObject({ id: quote.id, amount: 25000, status: 'DIAJUKAN' });
     // Donatur dan Admin mendapat proyeksi berbeda.
     const asDonor = await api.get(`/shipments/${shipmentId}`, donor.token);
-    expect(asDonor.body.data.recipient).toEqual({ category: 'Dapur umum/Posko bencana', districtName: 'Cibiru (DUMMY)' });
+    expect(asDonor.body.data.recipient).toEqual({ category: 'Dapur umum/Posko bencana', districtName: 'Cibiru' });
     const asAdmin = await api.get(`/shipments/${shipmentId}`, admins.admin1.token);
     expect(asAdmin.body.data.recipient.organizationName).toBe('Posko Peduli RW 05 Uji');
   });
@@ -299,6 +320,48 @@ describe('Alur penuh hibah Metode 2 (e2e)', () => {
     // Notifikasi (outbox) untuk Donatur dibuat di transaksi yang sama.
     const ev = await t.db.selectFrom('outbox_events').select('type').where('aggregate_id', '=', shipmentId).execute();
     expect(ev.map((e) => e.type)).toEqual(expect.arrayContaining(['MATCH_APPROVED', 'QUOTE_PROPOSED', 'SHIPMENT_DISPATCHED', 'SHIPMENT_RECEIVED', 'SHIPMENT_COMPLETED']));
+  });
+
+  it('16b. Admin melihat daftar bukti dan meminta unggah ulang (FR-048)', async () => {
+    const v = await api.get(`/shipments/${shipmentId}`, admins.admin1.token);
+    const kinds = v.body.data.proofs.map((p: { kind: string }) => p.kind).sort();
+    expect(kinds).toEqual(expect.arrayContaining(['BUKTI_KIRIM', 'BUKTI_TERIMA']));
+    const terima = v.body.data.proofs.find((p: { kind: string }) => p.kind === 'BUKTI_TERIMA');
+    const r = await api.post(`/admin/shipments/${shipmentId}/reupload-request`, admins.admin1.token, { fileId: terima.fileId, reason: 'Foto buram; mohon unggah ulang tanpa wajah.' });
+    expect(r.status).toBe(200);
+    expect(r.body.data).toEqual({ id: shipmentId, fileId: terima.fileId, requested: true });
+    const cpView = await api.get(`/shipments/${shipmentId}`, cp.token);
+    expect(cpView.body.data.proofs).toBeUndefined();
+    expect(cpView.body.data.proofRequests).toEqual([{ fileId: terima.fileId, kind: 'BUKTI_TERIMA', reason: 'Foto buram; mohon unggah ulang tanpa wajah.', requestedAt: expect.any(String) }]);
+    // Donatur tidak melihat permintaan atas bukti terima milik CP.
+    expect((await api.get(`/shipments/${shipmentId}`, donor.token)).body.data.proofRequests).toEqual([]);
+
+    // Bukti kirim tidak diminta ulang → tidak boleh diganti.
+    const kirim = v.body.data.proofs.find((p: { kind: string }) => p.kind === 'BUKTI_KIRIM');
+    const kirimNew = await api.upload(admins.admin1.token, 'BUKTI_KIRIM', 'PENGIRIMAN', shipmentId);
+    const notRequested = await api.post(`/shipments/${shipmentId}/proofs/${kirim.fileId}/replacement`, admins.admin1.token, { newFileId: kirimNew });
+    expect(notRequested.body.error.code).toBe('TRANSITION_NOT_ALLOWED');
+    // Donatur tidak boleh mengganti bukti terima.
+    const byDonor = await api.post(`/shipments/${shipmentId}/proofs/${terima.fileId}/replacement`, donor.token, { newFileId: kirimNew });
+    expect(byDonor.status).toBe(403);
+    expect(byDonor.body.error.code).toBe('PERMISSION_REQUIRED');
+
+    const fresh = await api.upload(cp.token, 'BUKTI_TERIMA', 'PENGIRIMAN', shipmentId);
+    const rep = await api.post(`/shipments/${shipmentId}/proofs/${terima.fileId}/replacement`, cp.token, { newFileId: fresh });
+    expect(rep.status).toBe(200);
+    expect(rep.body.data).toMatchObject({ id: shipmentId, oldFileId: terima.fileId, newFileId: fresh, kind: 'BUKTI_TERIMA' });
+    expect((await api.get(`/shipments/${shipmentId}`, cp.token)).body.data.proofRequests).toEqual([]);
+    const after = await api.get(`/shipments/${shipmentId}`, admins.admin1.token);
+    expect(after.body.data.proofs.find((p: { fileId: string }) => p.fileId === terima.fileId)).toMatchObject({ replacedByFileId: fresh, replacedAt: expect.any(String) });
+    expect(after.body.data.proofs.find((p: { fileId: string }) => p.fileId === fresh)).toMatchObject({ kind: 'BUKTI_TERIMA', replacedByFileId: null, reuploadRequestedAt: null });
+    const twice = await api.post(`/shipments/${shipmentId}/proofs/${terima.fileId}/replacement`, cp.token, { newFileId: fresh });
+    expect(twice.body.error.code).toBe('TRANSITION_NOT_ALLOWED');
+    const reqOld = await api.post(`/admin/shipments/${shipmentId}/reupload-request`, admins.admin1.token, { fileId: terima.fileId, reason: 'Coba minta ulang bukti lama.' });
+    expect(reqOld.body.error.code).toBe('TRANSITION_NOT_ALLOWED');
+    // Bukti kirim Metode 2 diunggah Admin 1: hanya pengunggahnya yang boleh mengganti.
+    expect((await api.post(`/admin/shipments/${shipmentId}/reupload-request`, admins.admin2.token, { fileId: kirim.fileId, reason: 'Resi tidak terbaca di foto.' })).status).toBe(200);
+    expect((await api.post(`/shipments/${shipmentId}/proofs/${kirim.fileId}/replacement`, admins.admin2.token, { newFileId: kirimNew })).body.error.code).toBe('PERMISSION_REQUIRED');
+    expect((await api.post(`/shipments/${shipmentId}/proofs/${kirim.fileId}/replacement`, admins.admin1.token, { newFileId: kirimNew })).status).toBe(200);
   });
 
   it('17. Riwayat status lengkap & rantai hash audit utuh (FR-017, FR-073)', async () => {

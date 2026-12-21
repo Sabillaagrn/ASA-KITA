@@ -1,9 +1,9 @@
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Put } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { ApiDoc } from '../../common/decorators/api-doc.decorator';
 import { Auth, CurrentActor, RequestId } from '../../common/decorators/auth.decorator';
 import type { Actor } from '../../common/request-context';
-import { BookingDto, CompleteDto, DispatchDto, FailDto, FeeRevisionDto, Method1DetailsDto, Method2DetailsDto, MethodChangeDto, PaymentStatusDto, QuoteDecisionDto, QuoteRejectDto, ReasonCodeDto, ReceiptDto, ReuploadDto } from './shipments.dto';
+import { BookingDto, CompleteDto, DispatchDto, FailDto, FeeRevisionDto, Method1DetailsDto, Method2DetailsDto, MethodChangeDto, PaymentStatusDto, QuoteDecisionDto, QuoteRejectDto, ReasonCodeDto, ReceiptDto, ReplaceProofDto, ReuploadDto } from './shipments.dto';
 import { ShipmentsService } from './shipments.service';
 
 const SHP = '0193b7c2-0000-7000-8000-0000000000a1';
@@ -14,6 +14,13 @@ const UUID = new ParseUUIDPipe();
 @Controller()
 export class ShipmentsController {
   constructor(private readonly svc: ShipmentsService) {}
+
+  @Get('admin/shipments')
+  @Auth({ role: 'ADMIN' })
+  @ApiDoc({ summary: 'Daftar pengiriman (Admin) — opsional filter status', access: 'admin', example: [{ id: SHP, status: 'DITERIMA', method: 'METODE_2', item: { name: 'Selimut', unit: 'lembar', qtyAllocated: 20 }, organizationName: 'Posko Peduli RW 05', donorLabel: 'Donatur Anonim', updatedAt: '2026-12-15T06:00:00.000Z', createdAt: '2026-12-14T06:00:00.000Z' }] })
+  adminList(@Query('status') status?: string) {
+    return this.svc.adminList(status);
+  }
 
   @Get('shipments/:id')
   @Auth()
@@ -145,5 +152,19 @@ export class ShipmentsController {
   @ApiDoc({ summary: 'Minta unggah ulang bukti kirim/terima', access: 'admin', idempotent: true, requirements: ['FR-048'], example: { id: SHP, fileId: '0193…', requested: true }, errors: ['NOT_FOUND'] })
   reupload(@CurrentActor() actor: Actor, @Param('id', UUID) id: string, @Body() dto: ReuploadDto, @RequestId() rid: string) {
     return this.svc.reuploadRequest(actor, id, dto.fileId, dto.reason, rid);
+  }
+
+  @Post('shipments/:id/proofs/:fileId/replacement')
+  @HttpCode(200)
+  @Auth()
+  @ApiDoc({
+    summary: 'Ganti bukti yang diminta unggah ulang oleh Admin',
+    description: 'Hanya untuk bukti yang sedang diminta unggah ulang. Bukti terima: CP organisasi penerima (CP Utama atau izin KELOLA_PENERIMAAN). Bukti kirim: pengunggahnya (Donatur Metode 1 atau Admin Metode 2). Bukti lama tidak dihapus, hanya ditandai diganti.',
+    access: 'cp:KELOLA_PENERIMAAN (bukti terima) · pengunggah (bukti kirim)', idempotent: true, requirements: ['FR-048'],
+    example: { id: SHP, oldFileId: '0193…f1', newFileId: '0193…f2', kind: 'BUKTI_TERIMA', replacedAt: '2026-12-15T06:00:00.000Z' },
+    errors: ['NOT_FOUND', 'TRANSITION_NOT_ALLOWED', 'PERMISSION_REQUIRED', 'VALIDATION_ERROR'],
+  })
+  replaceProof(@CurrentActor() actor: Actor, @Param('id', UUID) id: string, @Param('fileId', UUID) fileId: string, @Body() dto: ReplaceProofDto, @RequestId() rid: string) {
+    return this.svc.replaceProof(actor, id, fileId, dto.newFileId, rid);
   }
 }
