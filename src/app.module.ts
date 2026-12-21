@@ -9,6 +9,7 @@ import { requestIdMiddleware } from './common/utils/request-id.middleware';
 import { DatabaseModule } from './database/database.module';
 import { AuthGuard } from './modules/auth/auth.guard';
 import { AuthModule } from './modules/auth/auth.module';
+import { DevOtpController } from './modules/health/dev-otp.controller';
 import { HealthController } from './modules/health/health.controller';
 import { PlatformModule } from './modules/platform/platform.module';
 import { FEATURE_MODULES } from './modules/feature-modules';
@@ -26,7 +27,7 @@ export class AppModule implements NestModule {
         AuthModule,
         ...FEATURE_MODULES,
       ],
-      controllers: [HealthController],
+      controllers: [HealthController, DevOtpController],
       providers: [
         { provide: ENV, useValue: env },
         // Urutan guard: rate limit global per IP → autentikasi/otorisasi.
