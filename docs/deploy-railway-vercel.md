@@ -9,17 +9,16 @@ Urutan: siapkan Railway, dapatkan domain BE, deploy FE di Vercel, lalu isi domai
 ### 1.1 Proyek dan database
 1. Buka railway.com, pilih **New Project**, lalu **Deploy from GitHub repo**, dan pilih `Sabillaagrn/ASA-KITA` branch `develop`.
 2. Di proyek yang sama, pilih **New**, lalu **Database**, lalu **PostgreSQL**.
-3. Railway membaca `railway.json` di repo:
-   - build memakai `Dockerfile`,
-   - **pre-deploy** menjalankan migrasi `node dist/scripts/migrate.js latest` setiap deploy,
-   - health check ke `/api/v1/health`.
-4. Di service API, buka **Settings**, lalu **Networking**, lalu **Generate Domain**. Port diambil otomatis dari variabel `PORT` Railway.
+3. Railway membangun image dari `Dockerfile`. Langkah pre-deploy di `railway.json` ternyata tidak dijalankan Railway (Desember 2026), jadi migrasi dijalankan oleh API sendiri saat start lewat `RUN_MIGRATIONS_ON_START=true`. Migrasi aman diulang: yang sudah diterapkan dilewati.
+4. Di service API, buka **Settings**, lalu **Networking**, lalu **Generate Domain**.
 
 ### 1.2 Variabel service API
 
 | Variabel | Nilai |
 | --- | --- |
 | `NODE_ENV` | `staging` |
+| `PORT` | `3000` (Dockerfile mengisi `APP_PORT=3000`; tanpa ini Railway mengarah ke port lain dan domain mengembalikan 502) |
+| `RUN_MIGRATIONS_ON_START` | `true` |
 | `APP_URL` | `https://${{RAILWAY_PUBLIC_DOMAIN}}` |
 | `PUBLIC_WEB_URL` | domain Vercel, mis. `https://asa-kita.vercel.app` (dipakai di tautan undangan CP) |
 | `CORS_ORIGINS` | domain Vercel; beberapa origin dipisah koma |
