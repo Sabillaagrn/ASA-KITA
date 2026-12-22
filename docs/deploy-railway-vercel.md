@@ -32,6 +32,7 @@ Urutan: siapkan Railway, dapatkan domain BE, deploy FE di Vercel, lalu isi domai
 | `SESSION_SECRET`, `ENCRYPTION_KEY`, `HMAC_KEY` | tiga kunci acak **berbeda**, lihat di bawah |
 | `COOKIE_SECURE` | `true` |
 | `WHATSAPP_PROVIDER` | `mock` |
+| `DEMO_OTP_INBOX` | `true` untuk uji coba publik (lihat 1.4) |
 | `COURIER_PROVIDER` | `manual` |
 | `WORKER_ENABLED_IN_API` | `true` (job tenggat berjalan di proses API) |
 | `LOG_LEVEL` | `info` |
@@ -56,8 +57,15 @@ Disk container Railway terhapus setiap deploy. Pilih salah satu:
   - isi `STORAGE_ENDPOINT`, `STORAGE_REGION`, `STORAGE_BUCKET`, `STORAGE_ACCESS_KEY`, dan `STORAGE_SECRET_KEY`,
   - untuk R2, isi juga `STORAGE_FORCE_PATH_STYLE=true`.
 
-### 1.4 Kode OTP
-WhatsApp masih mock, jadi tidak ada pesan yang benar-benar terkirim. Adapter mock mencetak kode OTP ke **Deploy Logs** Railway (`[MOCK WA] … kode=1234`). Tim yang punya akses ke proyek Railway bisa membaca OTP dari sana. Kotak masuk WA simulasi di FE hanya muncul saat development.
+### 1.4 Kode OTP (mode demo)
+WhatsApp masih mock, jadi tidak ada pesan yang benar-benar terkirim. Untuk uji coba, kode OTP ditampilkan di situs lewat kotak **WA simulasi (demo)** di pojok bawah:
+
+- BE: `DEMO_OTP_INBOX=true` membuka `GET /api/v1/dev/otp-outbox` di staging.
+- FE (Vercel): `VITE_DEMO_OTP_INBOX=true` menampilkan kotaknya.
+
+> **Hanya untuk data contoh.** Kotak ini memperlihatkan 5 OTP terakhir kepada **siapa pun** yang membuka situs, termasuk OTP lupa sandi. Artinya, siapa pun bisa mengambil alih akun mana saja. Jangan daftarkan nomor atau data orang sungguhan. Validasi env menolak flag ini di `NODE_ENV=production`, dan tanpa flag FE kotaknya tidak ikut dibangun sama sekali.
+
+Kode OTP juga tetap tercetak di **Deploy Logs** Railway (`[MOCK WA] … kode=1234`).
 
 ### 1.5 Admin pertama
 Buka shell service API (`railway ssh` dari Railway CLI, atau menu shell di dashboard), lalu jalankan:
@@ -66,7 +74,7 @@ Buka shell service API (`railway ssh` dari Railway CLI, atau menu shell di dashb
 node dist/scripts/bootstrap-admin.js --admin1 "Nama Satu" "+6281..." --admin2 "Nama Dua" "+6281..."
 ```
 
-Kode aktivasi tiap admin muncul di Deploy Logs. FE belum punya layar aktivasi Admin. Untuk sementara, aktifkan lewat Swagger di `https://<domain-railway>/docs`, endpoint `POST /auth/admin-activation`: isi kode tadi dan sandi baru. Setelah itu admin bisa masuk dari `/admin` di FE.
+Kode aktivasi tiap admin muncul di Deploy Logs dan di kotak WA simulasi. FE belum punya layar aktivasi Admin. Untuk sementara, aktifkan lewat Swagger di `https://<domain-railway>/docs`, endpoint `POST /auth/admin-activation`: isi kode tadi dan sandi baru. Setelah itu admin bisa masuk dari `/admin` di FE.
 
 Data contoh (opsional, hanya untuk staging):
 
@@ -81,6 +89,7 @@ SEED_PASSWORD=<sandi-uji> node dist/scripts/seed.js
 3. Isi **Environment Variables**:
    - `VITE_API_BASE_URL` = `https://<domain-railway>/api/v1`
    - `VITE_ADMIN_WHATSAPP` = nomor WA Admin, format `62…` tanpa `+`
+   - `VITE_DEMO_OTP_INBOX` = `true` (mode demo, lihat 1.4)
 4. Deploy. Variabel `VITE_*` ditanam saat build, jadi setiap kali nilainya diubah, FE perlu **Redeploy**.
 
 ## 3. Sambungkan keduanya
@@ -92,7 +101,7 @@ SEED_PASSWORD=<sandi-uji> node dist/scripts/seed.js
    - setelah redeploy BE, foto lama masih bisa dibuka (storage tersimpan).
 
 ## Sebelum production sungguhan
-- Adapter WhatsApp asli menggantikan `mock` (PD-04).
+- Adapter WhatsApp asli menggantikan `mock` (PD-04), dan `DEMO_OTP_INBOX` / `VITE_DEMO_OTP_INBOX` dihapus.
 - Storage S3-compatible (PD-05).
 - `NODE_ENV=production`.
 - Backup database Railway dijadwalkan.

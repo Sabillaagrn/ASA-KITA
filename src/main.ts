@@ -13,6 +13,9 @@ async function main(): Promise<void> {
   await app.listen(env.APP_PORT);
   const log = new Logger('Bootstrap');
   log.log(`ASA KITA API berjalan di ${env.APP_URL}/api/v1 — Swagger: ${env.APP_URL}/docs`);
+  if (env.DEMO_OTP_INBOX && env.NODE_ENV !== 'development') {
+    log.warn('DEMO_OTP_INBOX=true: kode OTP terbaca publik di /api/v1/dev/otp-outbox. Pakai hanya dengan data contoh.');
+  }
   if (env.WORKER_ENABLED_IN_API) {
     await startWorker(app, env);
     log.log('Worker job terjadwal berjalan di proses API (WORKER_ENABLED_IN_API=true).');

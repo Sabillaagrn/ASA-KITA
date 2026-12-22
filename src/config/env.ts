@@ -46,6 +46,9 @@ export const envSchema = z
     STORAGE_FORCE_PATH_STYLE: bool.default(true),
 
     WHATSAPP_PROVIDER: z.enum(['mock']).default('mock'),
+    // DEMO saja: buka kotak masuk WA simulasi (GET /dev/otp-outbox) di luar development, mis. staging
+    // untuk uji coba publik. Siapa pun bisa membaca OTP terakhir, jadi hanya untuk data contoh. Ditolak di production.
+    DEMO_OTP_INBOX: bool.default(false),
     COURIER_PROVIDER: z.enum(['mock', 'manual']).default('manual'),
 
     OTP_DIGITS_DEFAULT: z.coerce.number().int().min(4).max(8).default(4),
@@ -66,6 +69,9 @@ export const envSchema = z
       }
       if (env.STORAGE_DRIVER === 'local') {
         ctx.addIssue({ code: 'custom', path: ['STORAGE_DRIVER'], message: 'local tidak boleh di production (PD-05)' });
+      }
+      if (env.DEMO_OTP_INBOX) {
+        ctx.addIssue({ code: 'custom', path: ['DEMO_OTP_INBOX'], message: 'kotak OTP demo tidak boleh di production' });
       }
       if (!env.COOKIE_SECURE) {
         ctx.addIssue({ code: 'custom', path: ['COOKIE_SECURE'], message: 'wajib true di production' });

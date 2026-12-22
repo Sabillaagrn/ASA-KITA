@@ -7,10 +7,15 @@ import { ENV, Env } from '../../config/env';
 import { MESSAGE_SENDER, MessageSender, MockMessageSender } from '../../infrastructure/whatsapp/message-sender';
 
 /**
- * KHUSUS DEVELOPMENT: kotak masuk WhatsApp simulasi supaya FE bisa menampilkan kode OTP
- * tanpa membuka terminal. Mengembalikan 404 di luar NODE_ENV=development atau bila
- * pengirim bukan adapter mock.
+ * Kotak masuk WhatsApp simulasi supaya FE bisa menampilkan kode OTP tanpa membuka terminal.
+ * Aktif di NODE_ENV=development, atau di staging bila DEMO_OTP_INBOX=true (uji coba publik
+ * dengan data contoh). Selalu 404 di production atau bila pengirim bukan adapter mock.
  */
+export function otpOutboxEnabled(env: Pick<Env, 'NODE_ENV' | 'DEMO_OTP_INBOX'>): boolean {
+  if (env.NODE_ENV === 'production') return false;
+  return env.NODE_ENV === 'development' || env.DEMO_OTP_INBOX;
+}
+
 @ApiTags('00 Health')
 @Controller('dev')
 export class DevOtpController {
@@ -21,9 +26,9 @@ export class DevOtpController {
 
   @Get('otp-outbox')
   @Public()
-  @ApiDoc({ summary: '[DEV] 5 pesan OTP terakhir dari pengirim WA mock', access: 'publik (hanya development)', example: [{ to: '+6281****101', template: 'OTP_REGISTRASI', code: '123456', at: '2026-12-15T06:00:00.000Z' }], errors: ['NOT_FOUND'] })
+  @ApiDoc({ summary: '[DEV] 5 pesan OTP terakhir dari pengirim WA mock', access: 'publik (development, atau staging dengan DEMO_OTP_INBOX=true)', example: [{ to: '+6281****101', template: 'OTP_REGISTRASI', code: '123456', at: '2026-12-15T06:00:00.000Z' }], errors: ['NOT_FOUND'] })
   outbox() {
-    if (this.env.NODE_ENV !== 'development' || !(this.sender instanceof MockMessageSender)) {
+    if (!otpOutboxEnabled(this.env) || !(this.sender instanceof MockMessageSender)) {
       throw new AppError('NOT_FOUND', 'Tidak tersedia.');
     }
     return [...this.sender.sent]
