@@ -60,6 +60,8 @@ export const envSchema = z
     RATE_LIMIT_MAX: z.coerce.number().int().positive().default(120),
 
     WORKER_ENABLED_IN_API: bool.default(false),
+    // Terapkan migrasi SQL yang belum jalan sebelum API menerima request (untuk hosting tanpa langkah pre-deploy).
+    RUN_MIGRATIONS_ON_START: bool.default(false),
     PILOT_BBOX: z.string().default('-7.10,107.45,-6.75,107.85'),
   })
   .superRefine((env, ctx) => {
