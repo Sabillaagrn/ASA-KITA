@@ -17,6 +17,8 @@ export const envSchema = z
     NODE_ENV: z.enum(['development', 'test', 'staging', 'production']).default('development'),
     APP_PORT: z.coerce.number().int().positive().default(3000),
     APP_URL: z.string().url().default('http://localhost:3000'),
+    // Origin aplikasi web (FE) untuk tautan yang dikirim ke pengguna, mis. undangan CP. Kosong = APP_URL.
+    PUBLIC_WEB_URL: z.string().url().optional(),
     CORS_ORIGINS: z.string().default('http://localhost:5173'),
     LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
 
@@ -80,7 +82,8 @@ export const envSchema = z
 export type Env = z.infer<typeof envSchema>;
 
 export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
-  const parsed = envSchema.safeParse(source);
+  // Platform seperti Railway memberi port lewat PORT; APP_PORT tetap diutamakan bila diisi.
+  const parsed = envSchema.safeParse({ ...source, APP_PORT: source.APP_PORT ?? source.PORT });
   if (!parsed.success) {
     const issues = parsed.error.issues.map((i) => `  - ${i.path.join('.')}: ${i.message}`).join('\n');
     throw new Error(`Konfigurasi environment tidak valid:\n${issues}`);

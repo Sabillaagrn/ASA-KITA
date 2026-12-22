@@ -275,7 +275,7 @@ export class OrganizationsService {
         .executeTakeFirstOrThrow();
       await this.transitions.record(tx, { objectType: 'CP_MEMBERSHIP', objectId: m.id, from: null, to: 'DIUNDANG', code: 'T-CP-01', action: 'CP_INVITED', actor: auditActorOf(actor), requestId });
       const org = await tx.selectFrom('organizations').select('name').where('id', '=', actor.membership!.organizationId).executeTakeFirstOrThrow();
-      await this.sender.send(phone, 'UNDANGAN_CP', { organization: org.name, link: `${this.env.APP_URL}/undangan/${token}`, token });
+      await this.sender.send(phone, 'UNDANGAN_CP', { organization: org.name, link: `${this.env.PUBLIC_WEB_URL ?? this.env.APP_URL}/undangan/${token}`, token });
       return { membershipId: m.id, status: 'DIUNDANG', inviteExpiresAt: expires };
     });
   }
